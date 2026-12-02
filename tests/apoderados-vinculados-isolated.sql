@@ -43,7 +43,7 @@ select m.id,u.id,'00000000-0000-0000-0000-000000000002'::uuid
 from public.miembros_curso m cross join public.usuarios u
 where not (m.id='00000000-0000-0000-0000-000000000005' and u.id='00000000-0000-0000-0000-000000000002')
 on conflict do nothing;
-do $
+do $multi$
 declare a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002';
 begin
  if (select count(*) from public.miembros_curso where private.mx_guardian_link_active(id,a))<>3 then raise exception 'Guardian A must access three students'; end if;
@@ -52,5 +52,5 @@ begin
  if (select count(*) from public.miembros_curso where private.mx_guardian_link_active(id,a))<>2 then raise exception 'Revocation must affect only one student'; end if;
  if (select count(*) from public.miembros_curso where private.mx_guardian_link_active(id,b))<>2 then raise exception 'Other guardian access changed'; end if;
  if (select count(*) from public.miembros_curso)<>3 then raise exception 'Student duplicated'; end if;
-end $;
+end $multi$;
 rollback;
