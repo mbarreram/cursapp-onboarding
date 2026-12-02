@@ -53,4 +53,26 @@ begin
  if (select count(*) from public.miembros_curso where private.mx_guardian_link_active(id,b))<>2 then raise exception 'Other guardian access changed'; end if;
  if (select count(*) from public.miembros_curso)<>3 then raise exception 'Student duplicated'; end if;
 end $multi$;
+
+\ir apoderados-vinculados-invitations.sql
+insert into public.apoderados_vinculados_invitaciones(miembro_id,email_destino,token_hash,creado_por)
+values ('00000000-0000-0000-0000-000000000003','test@example.invalid',decode(repeat('ab',32),'hex'),'00000000-0000-0000-0000-000000000002');
+do $invite$
+begin
+ if has_table_privilege('authenticated','public.apoderados_vinculados_invitaciones','SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('anon','public.apoderados_vinculados_invitaciones','SELECT,INSERT,UPDATE,DELETE') then raise exception 'Invitation exposed'; end if;
+ begin
+ insert into public.apoderados_vinculados_invitaciones(miembro_id,email_destino,token_hash,creado_por)
+ select miembro_id,email_destino,token_hash,creado_por from public.apoderados_vinculados_invitaciones;
+ raise exception 'Duplicate token accepted';
+ exception when unique_violation then null; end;
+ begin
+ update public.apoderados_vinculados_invitaciones set aceptado_at=vence_at,aceptado_por=creado_por;
+ raise exception 'Expired acceptance allowed';
+ exception when check_violation then null; end;
+ update public.apoderados_vinculados_invitaciones set aceptado_at=now(),aceptado_por=creado_por;
+ begin
+ update public.apoderados_vinculados_invitaciones set cancelado_at=now();
+ raise exception 'Accepted invitation cancelled';
+ exception when check_violation then null; end;
+end $invite$;
 rollback;
