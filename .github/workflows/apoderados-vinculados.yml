@@ -1,0 +1,31 @@
+name: Apoderados vinculados
+on:
+  push:
+    branches: [feature/apoderados-vinculados-20261202]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: guardian_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guardian_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test schema and privileges
+        env:
+          PGPASSWORD: isolated-test-only
+        run: psql -h localhost -U postgres -d guardian_test -v ON_ERROR_STOP=1 -f tests/apoderados-vinculados-isolated.sql
