@@ -563,6 +563,9 @@
         ? `<button class="apo-action danger" type="button" onclick="window.__delete('${esc(e.enrollmentId)}')">${icon("userX")} Eliminar</button>`
         : "");
 
+    const linksBtn = role === "presidente" && e.status === "approved" && e.role === "apoderado"
+      ? `<a class="apo-action" style="text-decoration:none;color:#6d28d9" href="/gestionar-vinculos.html?member=${encodeURIComponent(e.enrollmentId)}">Administrar vínculos</a>` : "";
+
     return `<tr>
       <td data-label="Apoderado / Alumno">
         <div class="apo-person">
@@ -577,7 +580,7 @@
       <td data-label="Estado"><span class="apo-status ${esc(e.status)}">${esc(statusLabel(e.status))}</span></td>
       <td data-label="Fecha registro">${esc(fmtDate(e.createdAt) || "—")}</td>
       <td data-label="Acciones">
-        <div class="apo-row-actions">${requestActions}${assignTesBtn}</div>
+        <div class="apo-row-actions">${requestActions}${assignTesBtn}${linksBtn}</div>
       </td>
     </tr>`;
   }
@@ -592,6 +595,10 @@
     const latest = (STATE.miembros || []).filter(e => e.role === "apoderado").slice(0,2);
     const shareCount = Number(curso.invite_count || 0);
 
+    // Keep this overlay outside any transformed or clipped layout containers.
+    if(root.parentElement !== document.body) document.body.appendChild(root);
+    root.style.setProperty("display", "grid", "important");
+    root.style.setProperty("z-index", "10000", "important");
     root.innerHTML = `<section class="apo-modal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
       <div class="apo-modal-head">
         <div class="apo-modal-icon">${icon("userPlus")}</div>
@@ -643,14 +650,14 @@
     window.__copyInviteCode = () => copyText(invite, "Código");
     window.__copyWhatsappInvite = () => copyText(message, "Invitación");
     window.__openInviteWhatsapp = () => window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener");
-    window.__closeInviteModal = () => { root.innerHTML = ""; };
+    window.__closeInviteModal = () => { root.innerHTML = ""; root.style.removeProperty("display"); root.style.removeProperty("z-index"); };
   }
 
   function bindAfterRender(){
     const inviteBtn = $("apoInviteBtn");
     if(inviteBtn && !inviteBtn.__apoInviteBound){
       inviteBtn.__apoInviteBound = true;
-      inviteBtn.addEventListener("click", openInviteModal);
+      inviteBtn.onclick = openInviteModal;
     }
 
     const search = $("apoSearch");

@@ -351,7 +351,7 @@
       if (managing) main.replaceChildren(node('a', 'Iniciar sesión', { href: '/login.html' }));
       else loginForm();
     } else if (managing) {
-      await management();
+      await management(new URLSearchParams(location.search).get("member"));
     } else if (token) {
       acceptForm();
     } else {
