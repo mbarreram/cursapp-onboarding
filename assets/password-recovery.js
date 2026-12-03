@@ -46,6 +46,10 @@
         throw new Error('No se pudo procesar la solicitud de recuperación.');
       }
 
+      if(new URLSearchParams(location.search).get('invitacion') === '1'){
+        window.MX_INVITATION_AUTH?.recordRecovery(email);
+      }
+
       // Respuesta genérica: evita revelar si el correo existe o no.
       message('Si el correo está registrado en MiCursoX, recibirás un enlace para crear una nueva contraseña. Revisa también spam o promociones.', false);
     }catch(error){

@@ -32,6 +32,14 @@ const esc = (s) =>
   const username = document.getElementById("username");
   const password = document.getElementById("password");
   const loginError = document.getElementById("loginError");
+  const invitation = window.MX_INVITATION_AUTH;
+  const invitationMode = new URLSearchParams(location.search).get("invitacion") === "1";
+  function resumeInvitation(){
+    if(!invitationMode || !invitation?.read()) return false;
+    location.replace(invitation.resume);
+    return true;
+  }
+
 
   // Keys
   const KEY_USERS = "cursapp_users_v1";
@@ -751,6 +759,9 @@ function loadJSON(k, def) {
   }
 
   function getOAuthRedirectTo(){
+    if(invitationMode){
+      return new URL("/login.html?invitacion=1&oauth=google", location.origin).href;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("oauth", "google");
     url.hash = "";
@@ -801,6 +812,7 @@ function loadJSON(k, def) {
       localStorage.setItem("cursapp_login_source_v1", "supabase-google");
     }catch(e){}
 
+    if(resumeInvitation()) return null;
     const user = await findSupabaseUserByEmail(email);
     const members = await findSupabaseMembersByUser(user);
     if(await openStudentSelectorIfNeeded(members.length > 0)) return null;
@@ -1051,6 +1063,7 @@ function loadJSON(k, def) {
 
     // Perfil operativo Cursapp: usuarios/miembros_curso siguen siendo la fuente de roles/curso.
     // Se busca por email para mantener compatibilidad con registros creados antes de usar auth.users.id.
+    if(resumeInvitation()) return null;
     const user = await findSupabaseUserByEmail(email);
     const members = await findSupabaseMembersByUser(user);
     if(await openStudentSelectorIfNeeded(members.length > 0)) return null;
@@ -1064,8 +1077,54 @@ function loadJSON(k, def) {
 
   document.querySelectorAll("[data-oauth-provider='google']").forEach(btn => {
     btn.addEventListener("click", startGoogleOAuth);
+    btn.disabled = false;
   });
 
+  if(invitationMode){
+    const entries = document.getElementById("loginEntryLinks");
+    const setup = document.createElement("button");
+    setup.type = "button";
+    setup.className = "forgotPasswordLink";
+    setup.textContent = "Crear cuenta";
+    entries.replaceChildren(setup);
+    if(!invitation?.read()){
+      setup.disabled = true;
+      showErr("Vuelve a abrir el enlace original de invitación.");
+    }
+    setup.addEventListener("click", async () => {
+      clearErr();
+      if(!invitation.read()) return showErr("Vuelve a abrir el enlace original de invitación.");
+      if(!form.reportValidity()) return;
+      setup.disabled = true;
+      const notice = document.getElementById("recoveryMessage");
+      notice.textContent = "";
+      try{
+        const result = await getSupabaseOAuthClient().auth.signUp({
+          email: username.value.trim().toLowerCase(),
+          password: password.value,
+          options: { emailRedirectTo: new URL(invitation.login, location.origin).href }
+        });
+        if(result.error) throw result.error;
+        if(result.data.session){
+          await loginFromSupabaseOAuthSession(result.data.user, result.data.session);
+        }else{
+          notice.className = "recoveryMessage isSuccess";
+          notice.textContent = "Confirma tu correo para continuar con la invitación. Si ya tienes cuenta, ingresa o recupera tu contraseña."
+        }
+      }catch(error){
+        const messages = {
+          user_already_exists: "Ya existe una cuenta con ese correo. Ingresa o recupera tu contraseña.",
+          email_exists: "Ya existe una cuenta con ese correo. Ingresa o recupera tu contraseña.",
+          weak_password: "La contraseña no cumple los requisitos de seguridad.",
+          unexpected_failure: "Supabase no pudo crear la cuenta. Si ya existe, ingresa o recupera tu contraseña."
+        };
+        showErr(messages[error.code] || error.message || "No se pudo crear la cuenta.");
+      }finally{
+        setup.disabled = false;
+      }
+    });
+  }
+  document.getElementById("loginEntryLinks")?.style.removeProperty("display");
   handleOAuthReturnIfNeeded();
 
   // ===== submit =====
@@ -1128,5 +1187,7 @@ function loadJSON(k, def) {
       showErr("Error en login: " + (err && err.message ? err.message : String(err)));
     }
   });
+
+  form.querySelector('button[type="submit"]').disabled = false;
 
 })();

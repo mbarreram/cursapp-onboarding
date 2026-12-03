@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es">
 <head>
+  <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Iniciar sesi&oacute;n &middot; MiCursoX</title>
@@ -58,7 +59,7 @@
             </div>
           </div>
 
-          <form id="loginForm" class="loginForm" autocomplete="on" novalidate>
+          <form id="loginForm" class="loginForm" method="post" autocomplete="on" novalidate>
             <label class="inputWrap" for="username">
               <span class="inputIcon inputIcon--mail" aria-hidden="true"></span>
               <span class="srOnly">Correo electr&oacute;nico</span>
@@ -79,7 +80,7 @@
 
             <div id="loginError" class="error" style="display:none;"></div>
 
-            <button class="btnPrimary btnPrimary--login" type="submit">
+            <button class="btnPrimary btnPrimary--login" type="submit" disabled>
               <span>Ingresar</span>
               <span aria-hidden="true">&rarr;</span>
             </button>
@@ -87,13 +88,13 @@
             <div class="divider">o contin&uacute;a con</div>
 
             <div class="socialLoginGrid">
-              <button class="googleBtn" type="button" data-oauth-provider="google">
+              <button class="googleBtn" type="button" data-oauth-provider="google" disabled>
                 <span class="googleMark">G</span>
                 <span>Google</span>
               </button>
             </div>
 
-            <div class="loginEntryLinks" aria-label="Accesos de registro">
+            <div class="loginEntryLinks" id="loginEntryLinks" style="display:none" aria-label="Accesos de registro">
               <a href="registro-apoderado.html">
                 <span class="entryMiniIcon entryMiniIcon--parent" aria-hidden="true"></span>
                 <span><strong>Soy apoderado</strong><small>Unirme con c&oacute;digo</small></span>
@@ -113,8 +114,9 @@
 
   <script defer src="/assets/supabase-config.js?v=1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="assets/login.js?v=20261203-guardian-links"></script>
-  <script defer src="/assets/password-recovery.js?v=1"></script>
+  <script defer src="/assets/invitation-auth.js?v=1"></script>
+  <script defer src="assets/login.js?v=20261203-auth"></script>
+  <script defer src="/assets/password-recovery.js?v=2"></script>
   <script defer src="/assets/user-facing-copy-production-v1.js?v=1"></script>
   <script>
     (function(){

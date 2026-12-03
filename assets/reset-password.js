@@ -155,6 +155,16 @@
       var p2 = document.getElementById('confirmPassword');
       if(p1) p1.value = '';
       if(p2) p2.value = '';
+      var invitation = window.MX_INVITATION_AUTH;
+      if(invitation?.recoveryMatches(recoverySession?.user?.email)){
+        var current = await getClient().auth.getSession();
+        var session = current.data?.session;
+        if(!session) throw new Error('Inicia sesión con tu nueva contraseña para continuar.');
+        localStorage.setItem(window.CURSAPP_SUPABASE.authSessionKey, JSON.stringify(session));
+        localStorage.removeItem('micursox_password_recovery_v1');
+        window.location.replace(invitation.resume);
+        return;
+      }
       try{ await getClient().auth.signOut(); }catch(_){ }
       setTimeout(function(){ window.location.assign('/login.html?password=updated'); }, 1800);
     }catch(error){
