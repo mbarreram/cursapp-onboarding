@@ -1,6 +1,6 @@
 # Apoderados vinculados — diseño incremental
 
-Estado: diseño inicial, sin migración ni activación.
+Diseño inicial del PR #44. El flujo implementado y las pruebas se describen en [Validación de apoderados vinculados](apoderados-vinculados-pruebas.md).
 
 ## Evidencia revisada (2026-12-02)
 - `miembros_curso` combina usuario, rol, alumno y curso; `pagos.miembro_id` identifica el registro financiero.

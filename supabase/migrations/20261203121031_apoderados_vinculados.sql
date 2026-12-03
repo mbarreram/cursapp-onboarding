@@ -1,6 +1,9 @@
 begin;
 
 create schema if not exists private;
+create schema guardian_api;
+revoke all on schema guardian_api from public, anon, authenticated;
+grant usage on schema guardian_api to authenticated;
 
 create table private.mx_guardian_invitations (
   id uuid primary key default gen_random_uuid(),
@@ -68,7 +71,7 @@ begin
 end;
 $$;
 
-create function public.mx_guardian_manage_list()
+create function guardian_api.mx_guardian_manage_list()
 returns table(member_id uuid, student_name text, course_name text, school_name text,
   can_invite boolean, link_id uuid, linked_email text, invitation_id uuid, invited_email text,
   expires_at timestamptz)
@@ -89,7 +92,7 @@ language sql stable security definer set search_path = '' as $$
   order by c.nombre, m.nombre_alumno, m.id;
 $$;
 
-create function public.mx_guardian_invite(p_member uuid, p_email text)
+create function guardian_api.mx_guardian_invite(p_member uuid, p_email text)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
   student public.miembros_curso := private.mx_guardian_manage_student(p_member);
@@ -119,7 +122,7 @@ begin
 end;
 $$;
 
-create function public.mx_guardian_accept(p_token text)
+create function guardian_api.mx_guardian_accept(p_token text)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
@@ -158,7 +161,7 @@ begin
 end;
 $$;
 
-create function public.mx_guardian_cancel(p_member uuid, p_invitation uuid)
+create function guardian_api.mx_guardian_cancel(p_member uuid, p_invitation uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform private.mx_guardian_manage_student(p_member);
@@ -170,7 +173,7 @@ begin
 end;
 $$;
 
-create function public.mx_guardian_revoke(p_member uuid, p_link uuid)
+create function guardian_api.mx_guardian_revoke(p_member uuid, p_link uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform private.mx_guardian_manage_student(p_member);
@@ -197,7 +200,7 @@ language sql stable set search_path = '' as $$
     and m.usuario_id is distinct from l.user_id and m.usuario_id is not null;
 $$;
 
-create function public.mx_guardian_student_list()
+create function guardian_api.mx_guardian_student_list()
 returns table(member_id uuid, student_name text, course_name text, school_name text, is_primary boolean)
 language sql stable security definer set search_path = '' as $$
   select a.member_id, m.nombre_alumno, c.nombre, coalesce(s.nombre_oficial, s.nombre), a.is_primary
@@ -249,7 +252,7 @@ returns numeric language sql immutable strict set search_path = '' as $$
   select case when length(p_value) <= 32 and p_value ~ '^-?[0-9]+([.][0-9]+)?$' then p_value::numeric end;
 $$;
 
-create function public.mx_guardian_student_overview(p_member uuid)
+create function guardian_api.mx_guardian_student_overview(p_member uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare course uuid := private.mx_guardian_student_course(p_member);
 begin
@@ -295,7 +298,7 @@ begin
 end;
 $$;
 
-create function public.mx_guardian_notification_read(p_member uuid, p_event text)
+create function guardian_api.mx_guardian_notification_read(p_member uuid, p_event text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare course uuid := private.mx_guardian_student_course(p_member);
 begin
@@ -307,9 +310,69 @@ begin
 end;
 $$;
 
+-- Only the invoker entry points are exposed to PostgREST.
+create function public.mx_guardian_manage_list()
+returns table(member_id uuid, student_name text, course_name text, school_name text,
+  can_invite boolean, link_id uuid, linked_email text, invitation_id uuid, invited_email text,
+  expires_at timestamptz)
+language sql stable security invoker set search_path = '' as $$
+  select * from guardian_api.mx_guardian_manage_list();
+$$;
+
+create function public.mx_guardian_invite(p_member uuid, p_email text)
+returns text
+language sql security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_invite(p_member, p_email);
+$$;
+
+create function public.mx_guardian_accept(p_token text)
+returns uuid
+language sql security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_accept(p_token);
+$$;
+
+create function public.mx_guardian_cancel(p_member uuid, p_invitation uuid)
+returns void
+language sql security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_cancel(p_member, p_invitation);
+$$;
+
+create function public.mx_guardian_revoke(p_member uuid, p_link uuid)
+returns void
+language sql security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_revoke(p_member, p_link);
+$$;
+
+create function public.mx_guardian_student_list()
+returns table(member_id uuid, student_name text, course_name text, school_name text, is_primary boolean)
+language sql stable security invoker set search_path = '' as $$
+  select * from guardian_api.mx_guardian_student_list();
+$$;
+
+create function public.mx_guardian_student_overview(p_member uuid)
+returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_student_overview(p_member);
+$$;
+
+create function public.mx_guardian_notification_read(p_member uuid, p_event text)
+returns void
+language sql security invoker set search_path = '' as $$
+  select guardian_api.mx_guardian_notification_read(p_member, p_event);
+$$;
+
 revoke all on function private.mx_guardian_can_manage(uuid, uuid), private.mx_guardian_manage_student(uuid),
   private.mx_guardian_students(), private.mx_guardian_student_course(uuid),
   private.mx_guardian_events(uuid, uuid), private.mx_guardian_report_amount(text) from public, anon, authenticated;
+revoke all on function guardian_api.mx_guardian_manage_list(), guardian_api.mx_guardian_invite(uuid, text),
+  guardian_api.mx_guardian_accept(text), guardian_api.mx_guardian_cancel(uuid, uuid), guardian_api.mx_guardian_revoke(uuid, uuid),
+  guardian_api.mx_guardian_student_list(), guardian_api.mx_guardian_student_overview(uuid),
+  guardian_api.mx_guardian_notification_read(uuid, text) from public, anon, authenticated;
+grant execute on function guardian_api.mx_guardian_manage_list(), guardian_api.mx_guardian_invite(uuid, text),
+  guardian_api.mx_guardian_accept(text), guardian_api.mx_guardian_cancel(uuid, uuid), guardian_api.mx_guardian_revoke(uuid, uuid),
+  guardian_api.mx_guardian_student_list(), guardian_api.mx_guardian_student_overview(uuid),
+  guardian_api.mx_guardian_notification_read(uuid, text) to authenticated;
+
 revoke all on function public.mx_guardian_manage_list(), public.mx_guardian_invite(uuid, text),
   public.mx_guardian_accept(text), public.mx_guardian_cancel(uuid, uuid), public.mx_guardian_revoke(uuid, uuid),
   public.mx_guardian_student_list(), public.mx_guardian_student_overview(uuid),

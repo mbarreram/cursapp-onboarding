@@ -57,6 +57,7 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 grant usage on schema auth, private to authenticated;
 grant select on public.pagos to anon, authenticated;
+grant select on public.colegios to authenticated;
 grant update on public.pagos to authenticated;
 alter table public.pagos enable row level security;
 create policy pagos_directiva_select on public.pagos for select to authenticated

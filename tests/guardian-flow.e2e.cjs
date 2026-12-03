@@ -62,6 +62,33 @@ async function confirmationAddress(recipient) {
   return verificationUrl;
 }
 
+async function legacyLogin(page, address) {
+  await page.goto(app + '/login.html');
+  await page.locator('#username').fill(address);
+  await page.locator('#password').fill(password);
+  await page.locator('form button[type=submit]').click();
+}
+
+async function checkLegacyRoles(browser) {
+  for (const [account, role, tab] of [
+    [4, 'presidente', 'campanas'], [6, 'tesorero', 'conciliacion'], [1, 'apoderado', 'payments']
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+    await page.route('**/*', route => {
+      if (new URL(route.request().url()).origin === new URL(app).origin) return route.continue();
+      return route.abort();
+    });
+    await legacyLogin(page, email(account));
+    if (role === 'presidente') await page.locator('#cursappPickerOverlay [data-pk]').first().click();
+    await expect(page).toHaveURL(new RegExp('/' + role + '\\.html'));
+    await expect(page.locator('.bottomNav [data-tab="' + tab + '"]').first()).toBeAttached();
+    await expect.poll(() => page.evaluate(() => {
+      return JSON.parse(localStorage.getItem('cursapp_session_v1') || '{}').role;
+    })).toBe(role);
+    await page.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.GUARDIAN_TEST_CHROMIUM,
@@ -160,14 +187,12 @@ async function main() {
     await newcomer.reload();
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
 
-    await newcomer.goto(app + '/login.html');
-    await newcomer.locator('#username').fill(email(8));
-    await newcomer.locator('#password').fill(password);
-    await newcomer.locator('form button[type=submit]').click();
+    await legacyLogin(newcomer, email(8));
     await expect(newcomer).toHaveURL(/\/alumnos\.html$/);
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
 
-    console.log('Chromium: invitation, real email signup and confirmation, existing account, three schools, shared charges, reports, notices, notifications, access denial and individual revocation passed.');
+    await checkLegacyRoles(browser);
+    console.log('Chromium: invitation, real email signup and confirmation, existing account, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
   } finally {
     await browser.close();
   }

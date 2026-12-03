@@ -8,13 +8,20 @@
   const managing = document.body.dataset.guardianPage === 'manage';
   const currency = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
   const authHeaders = { apikey: api.publishableKey, 'Content-Type': 'application/json' };
-  const originalHash = location.hash.slice(1);
-  let token = new URLSearchParams(originalHash).get('invitacion');
-  if (token) history.replaceState(null, '', location.pathname);
-
+  let token;
   let user;
   let selected;
   let requestNumber = 0;
+  let authRequestNumber = 0;
+
+  function takeInvitation() {
+    if (managing) return false;
+    const incoming = new URLSearchParams(location.hash.slice(1)).get('invitacion');
+    if (!incoming) return false;
+    token = incoming;
+    history.replaceState(null, '', location.pathname + location.search);
+    return true;
+  }
 
   function rpc(name, args = {}) {
     return api.request('rpc/mx_guardian_' + name, { method: 'POST', cache: 'no-store', body: JSON.stringify(args) });
@@ -147,7 +154,10 @@
     const panel = node('section', null, { class: 'card' });
     panel.append(node('p', 'Sesión: ' + user.email),
       button('Aceptar vínculo', async () => {
-        selected = await rpc('accept', { p_token: token });
+        const current = token;
+        const member = await rpc('accept', { p_token: current });
+        if (current !== token) return;
+        selected = member;
         token = null;
         await load();
         message('Vínculo aceptado.');
@@ -339,13 +349,17 @@
   }
 
   async function load() {
+    const number = ++authRequestNumber;
     message('Cargando…');
+    let currentUser;
     try {
-      user = await api.getCurrentUser();
+      currentUser = await api.getCurrentUser();
     } catch (error) {
+      if (number !== authRequestNumber) return;
       if (![401, 403].includes(error.status)) throw error;
-      user = null;
     }
+    if (number !== authRequestNumber) return;
+    user = currentUser;
     message('');
     if (signout) signout.hidden = !user;
     if (!user) {
@@ -390,5 +404,10 @@
     if (event.key === api.authSessionKey || event.key === api.sdkStorageKey) revalidate();
   });
 
+  window.addEventListener('hashchange', () => {
+    if (takeInvitation()) revalidate();
+  });
+
+  takeInvitation();
   load().catch(errorMessage);
 })();
