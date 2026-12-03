@@ -165,69 +165,114 @@
     main.replaceChildren(panel);
   }
 
-  function manageStudent(student, panel) {
-    const body = node('div', null, { class: 'guardian-form' });
-    const member = { p_member: student.member_id };
-    if (student.link_id) {
-      body.append(node('p', 'Vínculo activo · ' + (student.linked_email || 'Segundo apoderado')),
-        button('Revocar vínculo', async () => {
-          if (!window.confirm('¿Revocar el acceso del segundo apoderado de este alumno?')) return;
-          await rpc('revoke', { ...member, p_link: student.link_id });
-          await management(student.member_id);
-          message('Vínculo revocado.');
-        }));
-    } else if (student.invitation_id) {
-      body.append(node('p', 'Invitación pendiente · ' + student.invited_email + ' · Vence el ' + displayDate(student.expires_at)),
+  function invitationState(student, kind, body) {
+    if (student.invitation_kind !== kind) return false;
+    if (student.invitation_state === 'pending') {
+      body.append(node('p', 'Invitación pendiente · ' + student.invited_email +
+        ' · Vence el ' + displayDate(student.expires_at)),
         button('Cancelar invitación', async () => {
-          await rpc('cancel', { ...member, p_invitation: student.invitation_id });
+          await rpc('cancel', { p_member: student.member_id, p_invitation: student.invitation_id });
           await management(student.member_id);
           message('Invitación cancelada.');
         }));
-    } else if (student.can_invite) {
-      const form = node('form', null, { class: 'guardian-form' });
-      const [emailLabel, email] = field('Correo del segundo apoderado', { type: 'email', required: '', maxlength: '254' });
-      const submit = node('button', 'Enviar invitación', { type: 'submit', class: 'btn' });
-      form.append(emailLabel, submit);
-      form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        busy(submit, async () => {
-          const recipient = email.value.trim();
-          const { error } = await api.functions.invoke('guardian-invitation', {
-            body: { member_id: student.member_id, email: recipient }
-          });
-          if (error) throw error;
-          await management(student.member_id);
-          message('Invitación enviada a ' + recipient + '.');
-        });
-      });
-      body.append(form);
-    } else {
-      body.append(node('p', 'Este alumno necesita primero una cuenta de apoderado principal asociada y aprobada. Un registro de alumno aprobado no significa que tenga una cuenta vinculada. Conserva el registro y sus cobros existentes.'), node('a', 'Volver a Apoderados', { href: '/apoderados.html' }));
+      return true;
     }
-    panel.replaceChildren(node('h2', student.student_name || 'Alumno'), body);
+    const statusLabel = student.invitation_state === 'expired' ? 'Invitación vencida' : 'Invitación cancelada';
+    body.append(node('p', statusLabel, { class: 'guardian-meta' }));
+    return false;
+  }
+
+  function inviteForm(student, kind, label) {
+    const form = node('form', null, { class: 'guardian-form' });
+    const [emailLabel, email] = field('Correo del ' + label, { type: 'email', required: '', maxlength: '254' });
+    const submit = node('button', 'Invitar ' + label, {
+      type: 'submit', class: kind === 'primary' ? 'btn guardian-primary' : 'btn ghost'
+    });
+    form.append(emailLabel, submit);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      busy(submit, async () => {
+        const recipient = email.value.trim();
+        const { error } = await api.functions.invoke('guardian-invitation', {
+          body: { member_id: student.member_id, email: recipient, kind }
+        });
+        if (error) throw error;
+        await management(student.member_id);
+        message('Invitación enviada a ' + recipient + '.');
+      });
+    });
+    return form;
+  }
+
+  function manageStudent(student, panel) {
+    const primary = node('section', null, { class: 'card guardian-form', 'aria-labelledby': 'guardian-primary-title' });
+    const secondary = node('section', null, { class: 'card guardian-form', 'aria-labelledby': 'guardian-secondary-title' });
+    const primaryStates = {
+      associated: 'Cuenta asociada y aprobada',
+      unapproved: 'Cuenta asociada, pendiente de aprobación o inactiva',
+      unassociated: 'Sin cuenta asociada',
+      unavailable: 'Alumno no habilitado'
+    };
+    primary.append(node('h2', 'Apoderado principal', { id: 'guardian-primary-title' }),
+      node('p', primaryStates[student.primary_state]));
+    if (student.primary_name) primary.append(node('strong', student.primary_name));
+    if (student.primary_email) primary.append(node('p', student.primary_email, { class: 'guardian-meta' }));
+    if (!invitationState(student, 'primary', primary) && student.can_invite_primary) {
+      primary.append(inviteForm(student, 'primary', 'apoderado principal'));
+    }
+
+    secondary.append(node('h2', 'Segundo apoderado', { id: 'guardian-secondary-title' }));
+    if (student.link_id) {
+      secondary.append(node('p', 'Vínculo activo'));
+      if (student.linked_name || student.linked_email) secondary.append(node('strong', student.linked_name || student.linked_email));
+      if (student.linked_name && student.linked_email) secondary.append(node('p', student.linked_email, { class: 'guardian-meta' }));
+      secondary.append(button('Revocar vínculo', async () => {
+        if (!window.confirm('¿Revocar el acceso del segundo apoderado de este alumno?')) return;
+        await rpc('revoke', { p_member: student.member_id, p_link: student.link_id });
+        await management(student.member_id);
+        message('Vínculo revocado.');
+      }));
+    } else if (!invitationState(student, 'secondary', secondary)) {
+      if (student.can_invite) {
+        secondary.append(node('p', 'Sin vínculo activo'), inviteForm(student, 'secondary', 'segundo apoderado'));
+      } else {
+        secondary.append(node('p', 'Disponible cuando la cuenta del apoderado principal esté asociada y aprobada.'),
+          node('button', 'Invitar segundo apoderado', { type: 'button', class: 'btn ghost', disabled: '' }));
+      }
+    }
+    panel.replaceChildren(primary, secondary);
   }
 
   function studentSelector(students, initial, action) {
-    const [wrapper, select] = field('Alumno, colegio y curso', {}, 'select');
+    const [wrapper, select] = field('Alumno, colegio y curso', { 'aria-describedby': 'guardian-selection' }, 'select');
+    const details = node('div', null, { id: 'guardian-selection', class: 'guardian-selection', 'aria-live': 'polite' });
+    const container = node('div', null, { class: 'guardian-picker' });
+    container.append(wrapper, details);
     for (const student of students) {
       select.append(node('option', studentLabel(student), { value: student.member_id }));
     }
     if (students.some(student => student.member_id === initial)) select.value = initial;
-    select.addEventListener('change', () => action(select.value));
-    return [wrapper, select];
+    function showSelection() {
+      const student = students.find(item => item.member_id === select.value);
+      details.replaceChildren(node('strong', student.student_name || 'Alumno'),
+        ...[...new Set([student.school_name, student.course_name].filter(Boolean))].map(text => node('span', text)));
+      return student;
+    }
+    showSelection();
+    select.addEventListener('change', () => action(showSelection()));
+    return [container, select];
   }
 
   async function management(initial) {
-    const students = await rpc('manage_list');
-    const panel = node('section', null, { class: 'card' });
+    const students = await rpc('manage_details');
+    const panel = node('div', null, { class: 'guardian-roles' });
     if (!students.length) {
       main.replaceChildren(node('p', 'No hay alumnos disponibles para administrar en tus cursos.'));
       return;
     }
-    const show = id => manageStudent(students.find(student => student.member_id === id), panel);
-    const [selector, select] = studentSelector(students, initial, show);
+    const [selector, select] = studentSelector(students, initial, student => manageStudent(student, panel));
     main.replaceChildren(selector, panel);
-    show(select.value);
+    manageStudent(students.find(student => student.member_id === select.value), panel);
   }
 
   function contentSection(name, id, values, render) {
@@ -325,7 +370,7 @@
       return;
     }
     const panel = node('div');
-    const [selector, select] = studentSelector(students, selected, id => overview(id, panel));
+    const [selector, select] = studentSelector(students, selected, student => overview(student.member_id, panel));
     const actions = node('div', null, { class: 'guardian-actions' });
     actions.append(button('Actualizar alumnos', studentsPage),
       node('a', 'Entrar al panel habitual', { href: '/login.html' }));

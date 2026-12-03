@@ -48,13 +48,14 @@ Deno.serve({ port: Number(Deno.env.get("GUARDIAN_PORT") ?? 8000) }, async (req) 
     const user = await identity.json();
     const body = await req.json().catch(() => null);
     const member = typeof body?.member_id === "string" ? body.member_id : "";
+    const kind = body?.kind ?? "secondary";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!uuid.test(member) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if ((kind !== "primary" && kind !== "secondary") || !uuid.test(member) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json(400, { code: "22023", message: "Selecciona un alumno e ingresa un correo válido." });
     }
 
     const issued = await rpc("mx_guardian_invite", "Bearer " + serviceKey, {
-      p_member: member, p_email: email, p_actor: user.id,
+      p_member: member, p_email: email, p_actor: user.id, p_kind: kind,
     });
     const invitation = await issued.json();
     if (!issued.ok) {
@@ -79,7 +80,7 @@ Deno.serve({ port: Number(Deno.env.get("GUARDIAN_PORT") ?? 8000) }, async (req) 
         from: "MiCursoX <notificaciones@micursox.cl>",
         to: [email],
         subject: "Tu invitación de apoderado en MiCursoX",
-        text: "Te invitaron a vincular tu cuenta de apoderado en MiCursoX. Abre el siguiente enlace e inicia sesión con este correo. Si aún no tienes cuenta, puedes crearla desde el enlace. La invitación vence en 48 horas.\n\n" + link.href,
+        text: `Te invitaron a asociar tu cuenta como ${kind === "primary" ? "apoderado principal" : "segundo apoderado"} en MiCursoX. Abre el enlace e inicia sesión con este correo. Si aún no tienes cuenta, puedes crearla desde el enlace. La invitación vence en 48 horas.\n\n${link.href}`,
       }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
