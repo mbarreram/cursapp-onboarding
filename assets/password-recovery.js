@@ -62,6 +62,6 @@
 
   window.addEventListener('DOMContentLoaded', function(){
     var button = document.getElementById('forgotPasswordBtn');
-    if(button) button.addEventListener('click', sendRecovery);
+    if(button){ button.addEventListener('click', sendRecovery); button.disabled = false; }
   });
 })();

@@ -140,6 +140,8 @@
   }
 
   async function resolveNotificationCourseId() {
+    const guardian = await window.MX_GUARDIAN_CONTEXT?.ready;
+    if (guardian) return guardian.course_id;
     const key = activeCourseKey();
     if (!key) return null;
     if (UUID_RE.test(key)) return key;

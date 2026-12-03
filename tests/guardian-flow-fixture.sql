@@ -40,7 +40,20 @@ create table public.notifications(
   url_destino text, payload jsonb, delivery_state text
 );
 
-alter table public.cursos add column total_alumnos integer, add column invite_code text;
+alter table public.cursos add column total_alumnos integer, add column invite_code text,
+  add column nivel text, add column letra text, add column anio integer;
+alter table public.pagos add column metodo_pago text, add column conciliacion_estado text,
+  add column canal_recaudacion text, add column comprobante_url text;
+alter table public.campanas add column created_at timestamptz default now(), add column estado text;
+alter table public.avisos_curso add column prioridad text, add column requiere_confirmacion boolean,
+  add column tipo text;
+create table public.curso_pizarron_posts(id uuid primary key, curso_id uuid, titulo text, activo boolean default true);
+create table public.curso_pizarron_colaboraciones(id uuid primary key, curso_id uuid, post_id uuid);
+alter table public.curso_pizarron_posts enable row level security;
+alter table public.curso_pizarron_colaboraciones enable row level security;
+alter table public.campanas enable row level security;
+alter table public.avisos_curso enable row level security;
+grant select on public.campanas, public.avisos_curso, public.curso_pizarron_posts, public.curso_pizarron_colaboraciones to authenticated;
 alter table public.miembros_curso add column email text, add column nombre_apoderado text,
   add column created_at timestamptz default now();
 create unique index fixture_member_identity on public.miembros_curso
@@ -61,6 +74,12 @@ returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.miembros_curso m where m.curso_id=p_course and
     m.usuario_id=auth.uid() and m.estado='aprobado' and m.rol=any(p_roles))
 $$;
+create function private.is_course_member(p_course uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+  select private.has_course_role(p_course, array['presidente','tesorero','apoderado'])
+$$;
+create policy fixture_campaign_member on public.campanas for select to authenticated using (private.is_course_member(curso_id));
+create policy fixture_notice_member on public.avisos_curso for select to authenticated using (private.is_course_member(curso_id));
 grant usage on schema auth, private to authenticated;
 grant select on public.pagos to anon, authenticated;
 grant select on public.colegios to authenticated;

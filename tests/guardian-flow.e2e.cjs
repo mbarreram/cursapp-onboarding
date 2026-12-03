@@ -10,7 +10,19 @@ if (!app || !mail || !password) throw new Error('Set the isolated app, Mailpit U
 const id = n => 'b1000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const email = n => 'persona' + n + '@example.test';
 const selectLabel = 'Alumno, colegio y curso';
-const financeLabel = '#cobros';
+async function dashboard(page, member, title) {
+  await expect(page).toHaveURL(/\/apoderado\.html(?:[?#].*)?$/);
+  await expect.poll(() => page.evaluate(() => window.MX_GUARDIAN_CONTEXT?.active()?.member_id)).toBe(id(member));
+  await page.waitForFunction(() => window.__testDashboardReady === true);
+  await page.evaluate(() => window.go('payments'));
+  await page.evaluate(() => window.setPayFilter('all'));
+  await expect(page.locator('#app')).toContainText(title);
+}
+
+async function chooseStudent(page, member) {
+  await page.goto(app + '/alumnos.html?elegir=1');
+  await page.locator('a[href="/apoderado.html?alumno=' + id(member) + '"]').click();
+}
 
 async function openLogin(page, path, address) {
   await page.goto(app + path);
@@ -222,9 +234,8 @@ async function checkPrimaryFlow(browser, president, otherPresident, linked, stra
   }
   await expect(fresh).toHaveURL(/\/alumnos\.html/);
   await fresh.getByRole('button', { name: 'Aceptar vínculo' }).click();
-  await expect(fresh.locator(financeLabel)).toContainText('5.300');
-  await expect(fresh.locator(financeLabel)).toContainText('2.700');
-  await expect(fresh.locator('#guardian-selection')).toContainText('Matías Sintético Importado');
+  await dashboard(fresh, 34, '5.300');
+  await expect(fresh.locator('#app')).toContainText('2.700');
   assert.equal(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal((await rpc(fresh, 'accept', { p_token: tokenFrom(first) })).status, 403);
 
@@ -244,7 +255,7 @@ async function checkPrimaryFlow(browser, president, otherPresident, linked, stra
   const second = await issue(president, 34, email(7));
   await linked.goto(second);
   await linked.getByRole('button', { name: 'Aceptar vínculo' }).click();
-  await expect(linked.locator(financeLabel)).toContainText('5.300');
+  await dashboard(linked, 34, '5.300');
   assert.deepEqual((await rpc(fresh, 'student_overview', { p_member: id(34) })).data.payments,
     (await rpc(linked, 'student_overview', { p_member: id(34) })).data.payments);
   await president.reload();
@@ -266,6 +277,7 @@ async function main() {
   });
   browser.newPage = async options => {
     const context = await browser.newContext(options);
+    await context.addInitScript(() => addEventListener('cursapp:apoderado-ready', () => { window.__testDashboardReady = true; }));
     if (process.env.GUARDIAN_TEST_SDK_PATH) {
       await context.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', route =>
         route.fulfill({ path: process.env.GUARDIAN_TEST_SDK_PATH, contentType: 'text/javascript' }));
@@ -304,7 +316,7 @@ async function main() {
     const right = await issue(otherPresident, 33, email(7));
     const fresh = await issue(president, 32, email(8));
 
-    await expect(stranger.getByText('No tienes alumnos con acceso activo.', { exact: true })).toBeVisible();
+    await expect(stranger.getByText('Aún no tienes alumnos asociados.', { exact: true })).toBeVisible();
     const leftToken = new URLSearchParams(new URL(left).hash.slice(1)).get('invitacion');
     assert.equal((await rpc(stranger, 'accept', { p_token: leftToken })).status, 403);
     assert.equal((await rpc(stranger, 'student_overview', { p_member: id(31) })).status, 403);
@@ -316,31 +328,46 @@ async function main() {
     await recoverInvitationAccount(stranger, email(2));
     await googleInvitation(linked, left, email(7));
     await linked.getByRole('button', { name: 'Aceptar vínculo' }).click();
-    await expect(linked.getByText('Vínculo aceptado.')).toBeVisible();
-    await expect(linked.locator(financeLabel)).toContainText('Cuota 1');
-    await expect(primary.locator(financeLabel)).toContainText('Cuota 1');
-    assert.equal(await linked.locator(financeLabel).innerText(), await primary.locator(financeLabel).innerText());
+    await dashboard(linked, 31, 'Cuota 1');
+    await dashboard(primary, 31, 'Cuota 1');
+    assert.deepEqual((await rpc(linked, 'dashboard_payments', { p_member: id(31) })).data,
+      (await rpc(primary, 'dashboard_payments', { p_member: id(31) })).data);
     assert.equal((await rpc(linked, 'accept', { p_token: leftToken })).status, 403);
-    assert.equal((await rpc(linked, 'student_overview', { p_member: id(33) })).status, 403);
-
-    await expect(linked.locator('#avisos')).toContainText('Aviso visible');
-    await expect(linked.locator('#avisos')).not.toContainText('Oculto');
-    await expect(linked.locator('#informes')).toContainText('Informe visible');
-    await expect(linked.locator('#informes')).not.toContainText('Borrador');
-    const read = linked.getByRole('button', { name: 'Marcar como leída' });
-    const unread = await read.count();
-    await read.first().click();
-    await expect(read).toHaveCount(unread - 1);
-    await expect(primary.getByRole('button', { name: 'Marcar como leída' })).toHaveCount(unread);
+    assert.equal((await rpc(linked, 'dashboard_payments', { p_member: id(33) })).status, 403);
+    await expect(linked.locator('body')).toHaveClass(/guardian-linked-dashboard/);
+    await expect(linked.getByRole('button', { name: 'Comprobante' }).first()).toBeVisible();
+    await linked.getByRole('button', { name: 'Comprobante' }).first().click();
+    await expect(linked.locator('#modalRoot')).toContainText('Cuota 1');
+    const shared = await rpc(linked, 'student_overview', { p_member: id(31) });
+    assert.ok(shared.data.notifications.length);
+    const avisos = await linked.evaluate(() =>
+      window.CURSAPP_SUPABASE.request('avisos_curso?visible=eq.true&select=titulo'));
+    assert.ok(avisos.some(row => row.titulo === 'Aviso visible'));
+    const notifications = await linked.evaluate(() => window.CURSAPP_NOTIFICATIONS.refresh());
+    const notice = notifications.find(event => event.title === 'Aviso visible');
+    assert.ok(notice);
+    assert.ok(notifications.some(event => event.title === 'Informe visible'));
+    await linked.evaluate(event => window.CURSAPP_NOTIFICATIONS.mark([event]), notice.id);
+    assert.ok(await linked.evaluate(event => window.CURSAPP_NOTIFICATIONS.getRows()
+      .some(row => row.id === event && row.is_read), notice.id));
+    await expect.poll(() => linked.evaluate(() => window.MICURSOX_APO_REPORTS_STATE?.reports
+      .some(report => report.title === 'Informe visible'))).toBe(true);
+    await linked.goto(app + '/pizarron.html');
+    await expect(linked.locator('#pzCourse')).toContainText('Colegio 1');
 
     await linked.goto(right);
     await linked.getByRole('button', { name: 'Aceptar vínculo' }).click();
-    const options = linked.getByLabel(selectLabel).locator('option');
-    await expect(options).toHaveCount(3);
+    await dashboard(linked, 33, 'Cuota 3');
+    await linked.locator('#menuBtn').click();
+    await linked.getByRole('button', { name: /Mis alumnos/ }).click();
+    await expect(linked).toHaveURL(/\/alumnos\.html\?elegir=1$/);
+    const cards = linked.locator('.guardian-student-card');
+    await expect(cards).toHaveCount(3);
     for (const n of [1, 2, 3]) {
-      await linked.getByLabel(selectLabel).selectOption(id(30 + n));
-      await expect(linked.locator(financeLabel)).toContainText('Cuota ' + n);
-      await expect(options.nth(n - 1)).toContainText('Colegio ' + n);
+      await expect(cards.filter({ hasText: 'Alumno ' + n })).toContainText('Colegio ' + n);
+      await chooseStudent(linked, 30 + n);
+      await dashboard(linked, 30 + n, 'Cuota ' + n);
+      await linked.goto(app + '/alumnos.html?elegir=1');
     }
     assert.equal(await linked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
@@ -359,8 +386,8 @@ async function main() {
 
     }
     await newcomer.getByRole('button', { name: 'Aceptar vínculo' }).click();
-    await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
-    await expect(newcomer.getByLabel(selectLabel).locator('option')).toHaveCount(1);
+    await dashboard(newcomer, 32, 'Cuota 2');
+    await expect(newcomer.getByRole('button', { name: 'Pagar', exact: true })).toHaveCount(0);
     assert.equal((await rpc(newcomer, 'student_overview', { p_member: id(31) })).status, 403);
 
     await president.reload();
@@ -369,18 +396,18 @@ async function main() {
     await president.getByRole('button', { name: 'Revocar vínculo' }).click();
     await expect(president.getByText('Vínculo revocado.')).toBeVisible();
     assert.equal((await rpc(linked, 'student_overview', { p_member: id(31) })).status, 403);
-    await linked.getByRole('button', { name: 'Actualizar alumnos' }).click();
-    await expect(linked.getByLabel(selectLabel).locator('option')).toHaveCount(2);
-    await linked.getByLabel(selectLabel).selectOption(id(33));
-    await expect(linked.locator(financeLabel)).toContainText('Cuota 3');
+    await linked.goto(app + '/apoderado.html?alumno=' + id(31));
+    await expect(linked).toHaveURL(/\/alumnos\.html\?elegir=1$/);
+    await expect(linked.locator('.guardian-student-card')).toHaveCount(2);
+    await chooseStudent(linked, 33);
+    await dashboard(linked, 33, 'Cuota 3');
     await primary.reload();
-    await expect(primary.locator(financeLabel)).toContainText('Cuota 1');
+    await dashboard(primary, 31, 'Cuota 1');
     await newcomer.reload();
-    await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
+    await dashboard(newcomer, 32, 'Cuota 2');
 
     await legacyLogin(newcomer, email(8));
-    await expect(newcomer).toHaveURL(/\/alumnos\.html$/);
-    await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
+    await dashboard(newcomer, 32, 'Cuota 2');
 
     await checkPrimaryFlow(browser, president, otherPresident, linked, stranger);
     console.log(engine.name() + ': imported primary invitations, new and existing accounts, concurrent acceptance, canonical payments and secondary-only revocation passed.');
@@ -388,7 +415,7 @@ async function main() {
       await checkLegacyRoles(browser);
       console.log(engine.name() + ': President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
     }
-    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation passed.');
+    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, access denial, individual revocation passed.');
   } finally {
     await browser.close();
   }

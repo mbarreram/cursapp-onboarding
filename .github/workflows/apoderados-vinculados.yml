@@ -37,3 +37,7 @@ jobs:
         env:
           PGPASSWORD: isolated-test-only
         run: psql -h localhost -U postgres -d guardian_test -v ON_ERROR_STOP=1 -f tests/guardian-primary-flow.sql
+      - name: Test shared guardian dashboard permissions
+        env:
+          PGPASSWORD: isolated-test-only
+        run: psql -h localhost -U postgres -d guardian_test -v ON_ERROR_STOP=1 -f tests/guardian-dashboard-flow.sql

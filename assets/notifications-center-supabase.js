@@ -12,8 +12,19 @@
   function emit(){try{window.dispatchEvent(new CustomEvent('micursox:notification-stats',{detail:stats()}));}catch(_){}}
   async function load(){
     user=user||await sb.getCurrentUser();
-    const data=await sb.request('rpc/get_my_notifications',{method:'POST',body:JSON.stringify({p_limit:100})});
-    rows=Array.isArray(data)?data:[];
+    const context = window.MX_GUARDIAN_CONTEXT;
+    const student = await context?.ready;
+    if (student && !student.is_primary) {
+      const overview = await context.overview(student.member_id);
+      const targets = { avisos: '#home', informes: '#informes', cobros: '#payments' };
+      rows = overview.notifications.map(event => ({
+        id: event.event_id, title: event.title, category: event.event_id.split(':')[0],
+        created_at: event.event_at, is_read: event.read, url_destino: '/apoderado.html' + targets[event.section]
+      }));
+    } else {
+      const data=await sb.request('rpc/get_my_notifications',{method:'POST',body:JSON.stringify({p_limit:100})});
+      rows=Array.isArray(data)?data:[];
+    }
     lastError='';paintBadge();emit();return rows;
   }
   function setDisplay(el,value){if(el.style.display!==value)el.style.display=value}
@@ -30,6 +41,13 @@
   async function mark(ids){
     ids=Array.from(new Set((ids||[]).filter(Boolean)));
     if(!ids.length)return 0;
+    const context = window.MX_GUARDIAN_CONTEXT;
+    const student = await context?.ready;
+    if (student && !student.is_primary) {
+      await Promise.all(ids.map(id => context.readEvent(student.member_id, id)));
+      await load();
+      return ids.length;
+    }
     const updated=await sb.request('rpc/mark_my_notifications_read',{method:'POST',body:JSON.stringify({p_ids:ids})});
     if(Number(updated)<1) throw new Error('Supabase no confirmó la lectura de la notificación.');
     await load();

@@ -89,7 +89,8 @@ function open(){
  html+=divider();
  html+=section('Cuenta');
  if(r==='presidente')html+=button('data-href="/gestionar-vinculos.html"','👥','Apoderados vinculados');
- if(r==='apoderado')html+=button('data-href="/alumnos.html"','👥','Mis alumnos');
+ if(r==='apoderado')html+=button('data-href="/alumnos.html?elegir=1"','👥','Mis alumnos');
+ if(r==='apoderado' && window.MX_GUARDIAN_CONTEXT?.active()?.roles.some(role=>['presidente','tesorero'].includes(role)))html+=button('data-href="/login.html?roles=1"','↔','Cambiar rol');
  html+=button('data-href="/perfil.html"','👤','Mi perfil');
  html+=button('data-action="notifications"','🔔','Notificaciones');
  html+=button('data-action="preferences"','⚙️','Preferencias');

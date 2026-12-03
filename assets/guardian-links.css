@@ -31,3 +31,16 @@
 @media (min-width: 720px) {
   .guardian-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.guardian-student-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.guardian-wrap .guardian-student-card { margin: 0; display: grid; align-content: start; gap: 8px; }
+.guardian-student-card h2, .guardian-student-card p { margin: 0; }
+.guardian-student-role { color: #6d28d9; font-size: .85rem; font-weight: 750; }
+.guardian-student-card .btn { justify-self: start; display: inline-flex; align-items: center; text-decoration: none; }
+.guardian-linked-dashboard :is(button, a)[onclick*="payNow("],
+.guardian-linked-dashboard :is(button, a)[onclick*="toggleOptOut("],
+.guardian-linked-dashboard :is(button, a)[onclick*="cpV5OpenPayment("],
+.guardian-linked-dashboard #btnPayNext,
+.guardian-linked-dashboard [id^="btnPayCamp_"],
+.guardian-linked-dashboard input[onchange*="mxToggleMultiPayment("],
+.guardian-linked-dashboard #mxMultiPayBar { display: none !important; }
+.guardian-board-readonly :is([data-claim], [data-release], #pzNewBtn) { display: none !important; }
