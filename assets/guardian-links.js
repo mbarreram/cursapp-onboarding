@@ -202,7 +202,7 @@
       });
       body.append(form);
     } else {
-      body.append(node('p', 'El alumno debe tener un apoderado principal aprobado.'));
+      body.append(node('p', 'Este alumno necesita primero una cuenta de apoderado principal asociada y aprobada. Un registro de alumno aprobado no significa que tenga una cuenta vinculada. Conserva el registro y sus cobros existentes.'), node('a', 'Volver a Apoderados', { href: '/apoderados.html' }));
     }
     panel.replaceChildren(node('h2', student.student_name || 'Alumno'), body);
   }

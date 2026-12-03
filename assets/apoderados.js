@@ -481,11 +481,12 @@
   }
 
   function filteredRows(list){
-    const q = STATE.query.trim().toLowerCase();
+    const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-CL").trim();
+    const terms = normalize(STATE.query).split(/\s+/).filter(Boolean);
     return list.filter(e => {
       const statusOk = STATE.status === "all" || e.status === STATE.status;
-      const hay = [e.apoderadoName, e.alumno, e.email].join(" ").toLowerCase();
-      return statusOk && (!q || hay.includes(q));
+      const hay = normalize([e.apoderadoName, e.alumno, e.email].join(" "));
+      return statusOk && terms.every(term => hay.includes(term));
     });
   }
 
@@ -665,15 +666,7 @@
       search.addEventListener("input", (ev) => {
         STATE.query = ev.target.value;
         STATE.page = 1;
-        render();
-        setTimeout(() => {
-          const next = $("apoSearch");
-          if(next){
-            next.focus();
-            const len = next.value.length;
-            try{ next.setSelectionRange(len, len); }catch(e){}
-          }
-        }, 0);
+        render(true);
       });
     }
   }
@@ -810,7 +803,7 @@
     if(btn) btn.click();
   };
 
-  function render(){
+  function render(searchOnly = false){
     injectStyles();
     setupShell();
     const app = $("app");
@@ -911,7 +904,7 @@
       <div class="apo-card apo-table-card">
         <table class="apo-table">
           <thead><tr><th>Apoderado / Alumno</th><th>Email</th><th>Estado</th><th>Fecha registro</th><th style="text-align:right;">Acciones</th></tr></thead>
-          <tbody>${pageRows.length ? pageRows.map(e => rowTemplate(e, ctx)).join("") : `<tr><td colspan="5">No hay apoderados para este filtro.</td></tr>`}</tbody>
+          <tbody>${pageRows.length ? pageRows.map(e => rowTemplate(e, ctx)).join("") : `<tr class="apo-empty-row"><td colspan="5" data-label="">No hay apoderados para este filtro.</td></tr>`}</tbody>
         </table>
         <div class="apo-pagination">
           <span>Mostrando ${rows.length ? start + 1 : 0} a ${Math.min(start + perPage, rows.length)} de ${rows.length} apoderados</span>
@@ -923,6 +916,16 @@
         </div>
       </div>
     </section>`;
+
+    if(searchOnly){
+      const results = $("apoResults");
+      if(results){
+        results.innerHTML = table;
+        const badge = app.querySelector(".apo-filter-badge");
+        if(badge) badge.textContent = String(filterCount);
+        return;
+      }
+    }
 
     app.innerHTML = `<main class="apo-page">
       <section class="apo-title-row">
@@ -938,7 +941,7 @@
       ${kpis}
       ${progress}
       ${tools}
-      ${table}
+      <div id="apoResults">${table}</div>
     </main>`;
 
     window.__approve = approve;
