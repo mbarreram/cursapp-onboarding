@@ -384,9 +384,11 @@ async function main() {
 
     await checkPrimaryFlow(browser, president, otherPresident, linked, stranger);
     console.log(engine.name() + ': imported primary invitations, new and existing accounts, concurrent acceptance, canonical payments and secondary-only revocation passed.');
-    await checkLegacyRoles(browser);
-    console.log(engine.name() + ': President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
-    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
+    if (!process.env.GUARDIAN_TEST_INVITATION_ONLY) {
+      await checkLegacyRoles(browser);
+      console.log(engine.name() + ': President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
+    }
+    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation passed.');
   } finally {
     await browser.close();
   }

@@ -1124,6 +1124,7 @@ function loadJSON(k, def) {
       }
     });
   }
+  document.getElementById("loginEntryLinks")?.style.removeProperty("display");
   handleOAuthReturnIfNeeded();
 
   // ===== submit =====

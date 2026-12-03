@@ -42,6 +42,6 @@ La prueba incluye el correo de invitación, el correo de confirmación de una cu
 
 La invitación usa el acceso oficial en `login.html`. El navegador conserva el enlace pendiente de forma temporal en el mismo origen, y la confirmación o el regreso de Google usan una URL fija sin el token de invitación. El alta crea una cuenta en Supabase Auth. La asociación del alumno se realiza al aceptar la invitación.
 
-La prueba de Google simula el regreso del proveedor y verifica el inicio PKCE y la URL de retorno. La recuperación usa Supabase Auth y un buzón local mediante un adaptador de la función de correo. El correo de invitación se comprueba en HTML y texto plano. Para probar con WebKit, usar `GUARDIAN_TEST_WEBKIT=1` y omitir `GUARDIAN_TEST_CHROMIUM`.
+La prueba de Google simula el regreso del proveedor y verifica el inicio PKCE y la URL de retorno. La recuperación usa Supabase Auth y un buzón local mediante un adaptador de la función de correo. El correo de invitación se comprueba en HTML y texto plano. Para probar el flujo de invitación móvil con WebKit, usar `GUARDIAN_TEST_WEBKIT=1 GUARDIAN_TEST_INVITATION_ONLY=1` y omitir `GUARDIAN_TEST_CHROMIUM`.
 
 En los registros de producción se observó un rechazo de alta por cuenta ya registrada. El acceso permite continuar mediante la contraseña, Google o la recuperación desde el mismo flujo de invitación.
