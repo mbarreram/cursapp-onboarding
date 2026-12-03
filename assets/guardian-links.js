@@ -90,8 +90,33 @@
       headers: authHeaders,
       body: JSON.stringify(values)
     });
-    if (!response.ok) throw new Error('Auth request failed');
-    return response.json();
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error('Auth request failed');
+      error.code = result.error_code || result.code || '';
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  }
+
+  function authMessage(error, creating) {
+    const codes = {
+      user_already_exists: 'Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.',
+      email_exists: 'Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.',
+      email_not_confirmed: 'Confirma tu correo antes de iniciar sesión. Luego vuelve al enlace de invitación.',
+      invalid_credentials: 'Correo o contraseña incorrectos. Si usas Google, ingresa mediante Google.',
+      signup_disabled: 'El registro por correo no está disponible. Utiliza las opciones de acceso de MiCursoX.',
+      weak_password: 'La contraseña no cumple los requisitos de seguridad. Elige otra.',
+      captcha_failed: 'No se pudo completar la verificación de seguridad. Utiliza el acceso habitual de MiCursoX.',
+      over_email_send_rate_limit: 'Se alcanzó el límite temporal de envío de correos. No solicites otro inmediatamente.',
+      over_request_rate_limit: 'Demasiados intentos. Intenta nuevamente más tarde.',
+      email_address_invalid: 'Revisa que el correo sea válido.'
+    };
+    const detail = codes[error.code] || (error.status === 429
+      ? 'Demasiados intentos. Intenta nuevamente más tarde.'
+      : creating ? 'No se pudo completar el registro.' : 'No se pudo iniciar sesión.');
+    message(detail + (error.status && !codes[error.code] ? ' (HTTP ' + error.status + ')' : ''), true);
   }
 
   function rememberSession(session) {
@@ -114,15 +139,15 @@
         return;
       }
       try {
-        const result = await authenticate('signup', { email: email.value, password: password.value });
+        const result = await authenticate('signup', { email: email.value.trim().toLowerCase(), password: password.value });
         if (result.access_token) {
           rememberSession(result);
           await load();
         } else {
           message('Confirma tu correo y vuelve al enlace original de invitación para iniciar sesión.');
         }
-      } catch (_) {
-        message('No se pudo crear la cuenta. Si ya tienes una, inicia sesión.', true);
+      } catch (error) {
+        authMessage(error, true);
       }
     });
     signup.hidden = !token;
@@ -131,15 +156,16 @@
       busy(submit, async () => {
         let session;
         try {
-          session = await authenticate('token?grant_type=password', { email: email.value, password: password.value });
-        } catch (_) {
-          message('Revisa el correo y la contraseña. Si acabas de registrarte, confirma tu correo.', true);
+          session = await authenticate('token?grant_type=password', { email: email.value.trim().toLowerCase(), password: password.value });
+        } catch (error) {
+          authMessage(error, false);
           return;
         }
         rememberSession(session);
         await load();
       });
     });
+    if (token) form.append(node('p', 'Utiliza el mismo correo que recibió la invitación. Si ya tienes cuenta, inicia sesión en lugar de crear otra.'));
     form.append(emailLabel, passwordLabel, submit, signup,
       node('a', 'Google u opciones de recuperación', {
         href: '/login.html?alumnos=1', target: '_blank', rel: 'noopener noreferrer'
