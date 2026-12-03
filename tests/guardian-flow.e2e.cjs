@@ -1,6 +1,6 @@
 // Run against the disposable Auth/PostgREST fixture described in the test guide.
 const assert = require('node:assert/strict');
-const { chromium, expect } = require('@playwright/test');
+const { chromium, webkit, expect } = require('@playwright/test');
 
 const app = process.env.GUARDIAN_TEST_URL;
 const mail = process.env.GUARDIAN_TEST_MAIL_URL;
@@ -14,13 +14,40 @@ const financeLabel = '#cobros';
 
 async function openLogin(page, path, address) {
   await page.goto(app + path);
-  await page.getByLabel('Correo', { exact: true }).fill(address);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
+  await expect(page).toHaveURL(/\/login\.html/);
+  await page.locator('#username').fill(address);
+  await page.locator('#password').fill(password);
+  await page.locator('#loginForm button[type=submit]').click();
 }
 
 async function openInvitation(page, url, address) {
   await openLogin(page, new URL(url).hash ? '/alumnos.html' + new URL(url).hash : url, address);
+  await expect(page.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
+}
+
+async function googleInvitation(page, url, address) {
+  await page.route('**/auth/v1/authorize?**', async route => {
+    const request = new URL(route.request().url());
+    assert.equal(request.searchParams.get('provider'), 'google');
+    assert.ok(request.searchParams.get('code_challenge'));
+    const callback = new URL(request.searchParams.get('redirect_to'));
+    assert.equal(callback.origin, new URL(app).origin);
+    assert.equal(callback.hash, '');
+    assert.deepEqual([...callback.searchParams.keys()].sort(), ['invitacion', 'oauth']);
+    callback.searchParams.set('code', 'synthetic-google-code');
+    await route.fulfill({ status: 302, headers: { Location: callback.href } });
+  });
+  await page.route('**/auth/v1/token?grant_type=pkce', async route => {
+    if (route.request().postDataJSON().auth_code !== 'synthetic-google-code') return route.continue();
+    const session = await page.request.post(app + '/auth/v1/token?grant_type=password', {
+      data: { email: address, password }
+    });
+    assert.ok(session.ok());
+    await route.fulfill({ response: session });
+  });
+  await page.goto(url);
+  await expect(page).toHaveURL(/\/login\.html\?invitacion=1$/);
+  await page.getByRole('button', { name: 'Google' }).click();
   await expect(page.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
 }
 
@@ -43,6 +70,9 @@ async function issue(page, student, address, kind = 'secondary') {
     const found = (await mailFor(address)).find(message => message.Subject === inviteSubject && !prior.has(message.ID));
     if (!found) return false;
     const message = await fetch(mail + '/api/v1/message/' + found.ID).then(response => response.json());
+    assert.match(message.HTML, /Aceptar invitación/);
+    assert.match(message.HTML, /48 horas/);
+    assert.match(message.HTML, /clicktracking="off"/);
     url = message.Text.match(/https?:\/\/\S+#invitacion=[0-9a-f]{64}/)?.[0];
     return Boolean(url);
   }).toBe(true);
@@ -83,6 +113,31 @@ async function confirmationAddress(recipient) {
     return Boolean(verificationUrl);
   }).toBe(true);
   return verificationUrl;
+}
+
+async function recoverInvitationAccount(page, address) {
+  await page.route('**/functions/v1/password-recovery-email', async route => {
+    const { email, redirectTo } = route.request().postDataJSON();
+    assert.equal(email, address);
+    assert.equal(redirectTo, app + '/reset-password.html');
+    const sent = await page.request.post(app + '/auth/v1/recover?redirect_to=' + encodeURIComponent(redirectTo), {
+      data: { email }
+    });
+    assert.ok(sent.ok());
+    await route.fulfill({ status: 200, json: { ok: true } });
+  });
+  await page.locator('#username').fill(address);
+  await page.locator('#forgotPasswordBtn').click();
+  await expect(page.locator('#recoveryMessage')).toContainText('recibirás un enlace');
+  const recovery = await page.context().newPage();
+  await recovery.goto(await confirmationAddress(address));
+  await recovery.locator('#newPassword').fill(password + '!');
+  await recovery.locator('#confirmPassword').fill(password + '!');
+  await recovery.locator('#resetPasswordButton').click();
+  await expect(recovery.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
+  await recovery.close();
+  await page.goto(app + '/alumnos.html?invitacion=1');
+  await expect(page.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
 }
 
 async function legacyLogin(page, address) {
@@ -148,14 +203,20 @@ async function checkPrimaryFlow(browser, president, otherPresident, linked, stra
   assert.equal((await rpc(stranger, 'accept', { p_token: tokenFrom(newLink) })).status, 403);
   const fresh = await browser.newPage({ viewport: { width: 320, height: 780 }, isMobile: true });
   await fresh.goto(newLink);
-  await fresh.getByLabel('Correo', { exact: true }).fill(email(10));
-  await fresh.getByLabel('Contraseña', { exact: true }).fill(password);
+  await expect(fresh).toHaveURL(/\/login\.html/);
+  await fresh.locator('#username').fill(email(10));
+  await fresh.locator('#password').fill(password);
   await fresh.getByRole('button', { name: 'Crear cuenta' }).click();
   if (process.env.GUARDIAN_TEST_AUTOCONFIRM !== 'true') {
     await expect(fresh.getByText('Confirma tu correo', { exact: false })).toBeVisible();
-    await fresh.goto(await confirmationAddress(email(10)));
-    await openInvitation(fresh, newLink, email(10));
+    const confirmation = await fresh.context().newPage();
+    await confirmation.goto(await confirmationAddress(email(10)));
+    await expect(confirmation.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
+    await confirmation.close();
+    await fresh.goto(app + '/alumnos.html?invitacion=1');
+
   }
+  await expect(fresh).toHaveURL(/\/alumnos\.html/);
   await fresh.getByRole('button', { name: 'Aceptar vínculo' }).click();
   await expect(fresh.locator(financeLabel)).toContainText('5.300');
   await expect(fresh.locator(financeLabel)).toContainText('2.700');
@@ -194,10 +255,19 @@ async function checkPrimaryFlow(browser, president, otherPresident, linked, stra
 }
 
 async function main() {
-  const browser = await chromium.launch({
+  const engine = process.env.GUARDIAN_TEST_WEBKIT ? webkit : chromium;
+  const browser = await engine.launch({
     executablePath: process.env.GUARDIAN_TEST_CHROMIUM,
-    args: ['--no-sandbox']
+    args: process.env.GUARDIAN_TEST_WEBKIT ? [] : ['--no-sandbox']
   });
+  browser.newPage = async options => {
+    const context = await browser.newContext(options);
+    if (process.env.GUARDIAN_TEST_SDK_PATH) {
+      await context.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', route =>
+        route.fulfill({ path: process.env.GUARDIAN_TEST_SDK_PATH, contentType: 'text/javascript' }));
+    }
+    return context.newPage();
+  };
   try {
     const president = await browser.newPage();
     const otherPresident = await browser.newPage();
@@ -235,7 +305,12 @@ async function main() {
     assert.equal((await rpc(stranger, 'accept', { p_token: leftToken })).status, 403);
     assert.equal((await rpc(stranger, 'student_overview', { p_member: id(31) })).status, 403);
 
-    await openInvitation(linked, left, email(7));
+    await stranger.goto(left);
+    await expect(stranger.getByRole('button', { name: 'Cambiar cuenta' })).toBeVisible();
+    await stranger.getByRole('button', { name: 'Cambiar cuenta' }).click();
+    await expect(stranger).toHaveURL(/\/login\.html\?invitacion=1$/);
+    await recoverInvitationAccount(stranger, email(2));
+    await googleInvitation(linked, left, email(7));
     await linked.getByRole('button', { name: 'Aceptar vínculo' }).click();
     await expect(linked.getByText('Vínculo aceptado.')).toBeVisible();
     await expect(linked.locator(financeLabel)).toContainText('Cuota 1');
@@ -266,13 +341,18 @@ async function main() {
     assert.equal(await linked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     await newcomer.goto(fresh);
-    await newcomer.getByLabel('Correo', { exact: true }).fill(email(8));
-    await newcomer.getByLabel('Contraseña', { exact: true }).fill(password);
+    await expect(newcomer).toHaveURL(/\/login\.html/);
+  await newcomer.locator('#username').fill(email(8));
+    await newcomer.locator('#password').fill(password);
     await newcomer.getByRole('button', { name: 'Crear cuenta' }).click();
     if (process.env.GUARDIAN_TEST_AUTOCONFIRM !== 'true') {
       await expect(newcomer.getByText('Confirma tu correo', { exact: false })).toBeVisible();
-      await newcomer.goto(await confirmationAddress(email(8)));
-      await openInvitation(newcomer, fresh, email(8));
+      const confirmation = await newcomer.context().newPage();
+    await confirmation.goto(await confirmationAddress(email(8)));
+    await expect(confirmation.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
+    await confirmation.close();
+    await newcomer.goto(app + '/alumnos.html?invitacion=1');
+
     }
     await newcomer.getByRole('button', { name: 'Aceptar vínculo' }).click();
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');

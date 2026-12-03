@@ -1,6 +1,6 @@
 # Validación de apoderados vinculados
 
-Desde **Administrar vínculos**, el Presidente puede invitar al apoderado principal de un alumno habilitado que aún no tenga cuenta asociada. La aceptación vincula la cuenta al registro original. Con un principal aprobado, se habilita la invitación secundaria. MiCursoX envía un enlace de un solo uso al correo indicado. El enlace vence a las 48 horas y se puede cancelar mientras está pendiente. El vínculo secundario activo se puede revocar individualmente. Una cuenta nueva puede registrarse desde el enlace. Si Auth pide confirmar el registro, debe volver al enlace original tras confirmarlo.
+Desde **Administrar vínculos**, el Presidente puede invitar al apoderado principal de un alumno habilitado que aún no tenga cuenta asociada. La aceptación vincula la cuenta al registro original. Con un principal aprobado, se habilita la invitación secundaria. MiCursoX envía un enlace de un solo uso al correo indicado. El enlace vence a las 48 horas y se puede cancelar mientras está pendiente. El vínculo secundario activo se puede revocar individualmente. Una cuenta nueva puede registrarse desde el enlace. Si Auth pide confirmar el registro, el enlace de confirmación vuelve automáticamente a la aceptación cuando se abre en el mismo perfil de navegador.
 
 **Mis alumnos** muestra las membresías principales y vinculadas de la cuenta. Cada consulta se limita al alumno seleccionado y devuelve las cuotas canónicas y sus estados, los avisos vigentes, los resúmenes de informes publicados y las notificaciones de esas publicaciones y pagos. El estado de lectura pertenece a cada cuenta. La vista compartida es de consulta. La operación de pagos y la conciliación continúan en los paneles existentes.
 
@@ -37,3 +37,11 @@ node tests/guardian-flow.e2e.cjs
 ```
 
 La prueba incluye el correo de invitación, el correo de confirmación de una cuenta nueva, aceptación con una cuenta existente, tres colegios en una cuenta, comparación de cobros, informes, avisos, lectura individual de notificaciones, una cuenta sin permiso y revocación. También prueba la aceptación simultánea de una misma invitación principal, el buscador sin tildes y el botón general de invitación. Para repetir la prueba con confirmación automática de Auth, reconstruir la fixture y ejecutar con `GUARDIAN_TEST_AUTOCONFIRM=true`.
+
+## Autenticación de invitaciones
+
+La invitación usa el acceso oficial en `login.html`. El navegador conserva el enlace pendiente de forma temporal en el mismo origen, y la confirmación o el regreso de Google usan una URL fija sin el token de invitación. El alta crea una cuenta en Supabase Auth. La asociación del alumno se realiza al aceptar la invitación.
+
+La prueba de Google simula el regreso del proveedor y verifica el inicio PKCE y la URL de retorno. La recuperación usa Supabase Auth y un buzón local mediante un adaptador de la función de correo. El correo de invitación se comprueba en HTML y texto plano. Para probar con WebKit, usar `GUARDIAN_TEST_WEBKIT=1` y omitir `GUARDIAN_TEST_CHROMIUM`.
+
+En los registros de producción se observó un rechazo de alta por cuenta ya registrada. El acceso permite continuar mediante la contraseña, Google o la recuperación desde el mismo flujo de invitación.
