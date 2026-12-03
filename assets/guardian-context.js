@@ -39,8 +39,6 @@
 
     // These keys supply the existing shell with display context. Each dashboard load
     // and every restricted data request is independently checked at Supabase.
-    write('cursapp_profiles_v1', [profile, ...read('cursapp_profiles_v1', []).filter(p => p.profileId !== profileId)]);
-    write('cursapp_enrollments_v1', [enrollment, ...read('cursapp_enrollments_v1', []).filter(p => p.miembroId !== id)]);
     write('cursapp_alumno_activo_v1', enrollment);
     write('cursapp_course_v1', { courseKey, course });
     localStorage.setItem('cursapp_active_miembro_id_v1', id);
@@ -50,7 +48,7 @@
     write(sessionKey, { userId: user.id, email: user.email, roles, role: 'apoderado', currentRole: 'apoderado',
       activeRole: 'apoderado', courseKey, profileId, activeProfile: profileId, activeMiembro: id,
       alumnoActivo: enrollment, dashboardMember: id });
-    active = { ...student, user, roles };
+    active = { ...student, user, roles, profile };
     document.body.classList.toggle('guardian-linked-dashboard', !student.is_primary);
     return active;
   }

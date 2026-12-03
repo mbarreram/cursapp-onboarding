@@ -1148,13 +1148,10 @@
       // pero nunca pasan a ser "hijos" visibles del apoderado.
       const existingProfiles = loadJSON("cursapp_profiles_v1", []);
       const existingEnrollments = loadJSON("cursapp_enrollments_v1", []);
-      const session = getSessionLike() || {};
+      const session = getSession();
       const sessionEmail = normEmail(session.email || session.userEmail || session.userId || "");
-      const activeMiembro = firstNonEmpty(
-        session.activeMiembro,
-        localStorage.getItem("cursapp_active_miembro_id_v1"),
-        ""
-      );
+      const activeMiembro = guardian?.member_id || session.activeMiembro ||
+        localStorage.getItem("cursapp_active_miembro_id_v1") || "";
       const safeProfiles = (Array.isArray(existingProfiles) ? existingProfiles : []).filter(p=>{
         if(String(p?.role || "").toLowerCase() !== "apoderado") return true;
         const email = normEmail(p?.apoderado?.email || p?.email || "");

@@ -1058,6 +1058,8 @@ function dueBadge(iso){
 
   // -------- Profile / Header --------
   function getActiveProfile(){
+    const selected = window.MX_GUARDIAN_CONTEXT?.active();
+    if(selected) return selected.profile;
     const profiles = load(KEY_PROFILES, []);
     if(!profiles.length) return null;
 
