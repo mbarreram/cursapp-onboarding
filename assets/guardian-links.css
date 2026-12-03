@@ -19,3 +19,15 @@
 .guardian-list p { margin: 4px 0; white-space: pre-wrap; }
 .guardian-meta { font-size: .9rem; color: #475569; }
 .guardian-error { color: #9f1239; }
+.guardian-picker { display: grid; min-width: 0; max-width: 100%; gap: 8px; }
+.guardian-picker label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.guardian-picker select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.guardian-selection { display: grid; gap: 2px; min-width: 0; padding: 12px; border-radius: 12px; background: #f5f3ff; }
+.guardian-selection span { color: #475569; font-size: .9rem; }
+.guardian-roles { display: grid; gap: 14px; margin-top: 14px; }
+.guardian-wrap .guardian-roles .card { margin: 0; min-width: 0; align-content: start; }
+.guardian-roles h2, .guardian-roles p { margin: 0; }
+.guardian-wrap .btn.guardian-primary { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+@media (min-width: 720px) {
+  .guardian-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

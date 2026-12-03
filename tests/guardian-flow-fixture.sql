@@ -12,7 +12,7 @@ create table auth.users(id uuid primary key, email text, email_confirmed_at time
 \endif
 create table public.colegios(id uuid primary key, nombre text, nombre_oficial text);
 create table public.cursos(id uuid primary key, colegio_id uuid references public.colegios, nombre text, course_key text);
-create table public.usuarios(id uuid primary key, email text, estado text default 'activo');
+create table public.usuarios(id uuid primary key, email text unique, estado text default 'activo', nombre text);
 create table public.miembros_curso(
   id uuid primary key, curso_id uuid references public.cursos,
   usuario_id uuid references public.usuarios, rol text, estado text default 'aprobado', nombre_alumno text
@@ -40,7 +40,13 @@ create table public.notifications(
   url_destino text, payload jsonb, delivery_state text
 );
 
-alter table public.cursos add column total_alumnos integer;
+alter table public.cursos add column total_alumnos integer, add column invite_code text;
+alter table public.miembros_curso add column email text, add column nombre_apoderado text,
+  add column created_at timestamptz default now();
+create unique index fixture_member_identity on public.miembros_curso
+  (curso_id, lower(coalesce(email, '')), rol, lower(coalesce(nombre_alumno, '')));
+create unique index fixture_member_user on public.miembros_curso(curso_id, usuario_id, rol, nombre_alumno)
+  where usuario_id is not null and rol = 'apoderado';
 create function public.test_id(p_int integer) returns uuid language sql immutable
 as $$ select ('b1000000-0000-4000-8000-' || lpad(p_int::text, 12, '0'))::uuid $$;
 create function public.test_assert(p_value boolean, p_label text) returns void language plpgsql as $$
@@ -58,6 +64,9 @@ $$;
 grant usage on schema auth, private to authenticated;
 grant select on public.pagos to anon, authenticated;
 grant select on public.colegios to authenticated;
+-- President roster access mirrors the deployed policy for the browser regression.
+create policy fixture_members_president_select on public.miembros_curso for select to authenticated
+  using (private.has_course_role(curso_id, array['presidente']));
 grant update on public.pagos to authenticated;
 alter table public.pagos enable row level security;
 create policy pagos_directiva_select on public.pagos for select to authenticated
@@ -106,6 +115,7 @@ insert into public.informes(curso_id,titulo,periodo,contenido,publicado,publicad
   (test_id(22),'Otro curso','2026-12','{}',true,now());
 
 \if :{?guardian_real_auth}
+update public.cursos set invite_code = 'QA2026';
 -- The same adult has one primary membership and accepts two additional links.
 update public.miembros_curso set usuario_id=test_id(7) where id=test_id(32);
 \endif
