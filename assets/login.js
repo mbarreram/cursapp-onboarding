@@ -517,6 +517,10 @@ function loadJSON(k, def) {
     }
 
     function enterApoderado(it){
+      if(it?.profile?.supabase?.miembro_id || byRole.apoderado?.supabase?.miembro_id){
+        location.assign("/alumnos.html");
+        return;
+      }
       const fallbackProfile = it?.profile || byRole.apoderado || null;
       const alumnoRows = buildAlumnoRows(fallbackProfile);
 
@@ -740,7 +744,7 @@ function loadJSON(k, def) {
     if(!res.ok){
       const raw = (data && (data.msg || data.message || data.error_description || data.error)) || txt || "Credenciales inválidas.";
       const msg = /invalid login|invalid credentials|email not confirmed|not found|bad_jwt|signup/i.test(String(raw))
-        ? "Correo o contraseña incorrectos."
+        ? "Correo o contraseña incorrectos. Si ingresas con Google, usa Google o recupera tu contraseña."
         : String(raw);
       throw new Error(msg);
     }
@@ -1125,6 +1129,16 @@ function loadJSON(k, def) {
     });
   }
   document.getElementById("loginEntryLinks")?.style.removeProperty("display");
+  if(new URLSearchParams(location.search).get("roles") === "1"){
+    SUPA_LOGIN_CONFIG.getCurrentUser().then(async identity => {
+      const user = await findSupabaseUserByEmail(identity.email);
+      const members = await findSupabaseMembersByUser(user);
+      const directiva = members.filter(row => ["presidente", "tesorero"].includes(row.rol));
+      if(!directiva.length) return location.replace("/alumnos.html?elegir=1");
+      const courses = await findSupabaseCoursesByIds(directiva.map(row => row.curso_id));
+      resolveAndEnter(identity.email, cacheSupabaseLoginLocally(user, directiva, courses));
+    }).catch(() => showErr("Inicia sesión para elegir un rol."));
+  }
   handleOAuthReturnIfNeeded();
 
   // ===== submit =====

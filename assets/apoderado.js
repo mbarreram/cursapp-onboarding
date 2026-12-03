@@ -299,6 +299,7 @@ function applyOptOutToPayments(taskId, optedOut){
 
 window.openCotizacionesModal = openCotizacionesModal;
 window.toggleOptOut = async function(taskId){
+  if(window.MX_GUARDIAN_CONTEXT?.active()?.is_primary === false) return;
   const next = !isOptedOut(taskId);
   setOptedOut(taskId, next);
   applyOptOutToPayments(taskId, next);
@@ -1237,8 +1238,10 @@ function dueBadge(iso){
     const schoolText = ident.schoolName || c.schoolName || c.colegio || c.school || "Colegio";
     if(title) title.textContent = name;
     if(logo) logo.textContent = String(name).trim().charAt(0).toUpperCase() || "A";
+    const guardian = window.MX_GUARDIAN_CONTEXT?.active();
+    const roleLabel = guardian ? (guardian.is_primary ? "Apoderado principal" : "Segundo apoderado") : "Apoderado";
     whoCourseLine.innerHTML = `
-      <div class="apoHeaderRole">Apoderado de ${esc(apoFirstName(studentName) || "Alumno/a")}</div>
+      <div class="apoHeaderRole">${esc(roleLabel)} de ${esc(guardian?.student_name || apoFirstName(studentName) || "Alumno/a")}</div>
       <div class="apoHeaderCourse">${esc(schoolText)} · <b>${esc(courseText)}</b></div>
     `;
     try{ keepApoV45BellAlive(); }catch(e){}
@@ -1433,6 +1436,7 @@ function dueBadge(iso){
 
   // -------- Activation gate --------
   function isActivationPending(){
+    if(window.MX_GUARDIAN_CONTEXT?.active()?.is_primary === false) return false;
     const p = getActiveProfile();
     if(!p) return false;
     if((p.role || p.user?.role) !== "apoderado") return false;
@@ -3245,6 +3249,8 @@ ${(justPaidId && rows.some(x=>String(x.id)===String(justPaidId))) ? `<div style=
 
 
 window.payNow = async function(id){
+    await window.MX_GUARDIAN_CONTEXT?.ready;
+    if(window.MX_GUARDIAN_CONTEXT?.active()?.is_primary === false) return;
     if(!id){ alert("Pago no disponible."); return; }
     const sid = String(id || "").trim();
     if(!isSupabaseUuid(sid)){
@@ -4106,6 +4112,7 @@ window.payNow = async function(id){
         item("🛍️","Mercado Escolar","market","market")
       ].join(""))}
       ${group("Cuenta", [
+        item("👥","Mis alumnos","alumnos"),
         item("👤","Mi perfil","perfil"),
         item("🔔","Notificaciones","avisos"),
         item("📄","Consentimientos","consentimientos")
@@ -4132,6 +4139,7 @@ window.payNow = async function(id){
       menu.style.display = "none";
       if(action === "home" || action === "payments" || action === "informes") return go(action);
       if(action === "market") return location.href = "/mercado-escolar/mercado-escolar.html";
+      if(action === "alumnos") return location.href = "/alumnos.html?elegir=1";
       if(action === "perfil") return go("profile");
       if(action === "tesorero") return location.href = "/tesorero.html";
       if(action === "avisos") return (typeof openAvisosInbox === "function" ? openAvisosInbox() : null);
@@ -4280,6 +4288,7 @@ if (DEMO_MODE) {
   }
 
 async function __bootApoderadoSupabaseFirst(){
+  if(await window.MX_GUARDIAN_CONTEXT?.ready === false) return;
   try{
     if(window.CURSAPP && typeof window.CURSAPP.clearOperationalCache === "function") window.CURSAPP.clearOperationalCache();
     if(window.CURSAPP && typeof window.CURSAPP.hydrateOperationalFromSupabase === "function"){

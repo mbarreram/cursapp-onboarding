@@ -6,7 +6,6 @@
   const status = document.querySelector('#guardian-status');
   const signout = document.querySelector('#guardian-signout');
   const managing = document.body.dataset.guardianPage === 'manage';
-  const currency = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
   const authHeaders = { apikey: api.publishableKey, 'Content-Type': 'application/json' };
   const invitation = window.MX_INVITATION_AUTH;
   let token = !managing && new URLSearchParams(location.search).get('invitacion') === '1' ? invitation.read() : null;
@@ -215,107 +214,32 @@
     manageStudent(students.find(student => student.member_id === select.value), panel);
   }
 
-  function contentSection(name, id, values, render) {
-    const section = node('section', null, { class: 'card', id });
-    section.append(node('h2', name));
-    if (values.length) {
-      const list = node('ul', null, { class: 'guardian-list' });
-      for (const value of values) {
-        const item = node('li');
-        item.append(...render(value));
-        list.append(item);
-      }
-      section.append(list);
-    } else {
-      section.append(node('p', 'Sin registros.'));
-    }
-    return section;
-  }
-
-  function renderPayments(payments) {
-    const states = {
-      pagado: 'Pagado', paid: 'Pagado', conciliado: 'Conciliado', pendiente: 'Pendiente',
-      parcial: 'Parcial', partial: 'Parcial', vencido: 'Vencido', no_participa: 'No participa',
-      'no participa': 'No participa', opted_out: 'No participa', excluido: 'No participa', excluida: 'No participa'
-    };
-    return contentSection('Cobros, cuotas y pagos', 'cobros', payments, payment => [
-      node('h3', payment.title || 'Cuota'),
-      node('p', [payment.period, payment.due_date && 'Vence ' + displayDate(payment.due_date)].filter(Boolean).join(' · '),
-        { class: 'guardian-meta' }),
-      node('p', (states[String(payment.status || '').toLowerCase()] || payment.status || 'Sin estado') + ' · ' + currency.format(payment.amount ?? 0)),
-      ...(payment.paid_amount != null && Number(payment.paid_amount) > 0
-        ? [node('p', 'Pagado: ' + currency.format(payment.paid_amount) +
-          (payment.paid_at ? ' · ' + displayDate(payment.paid_at) : ''))] : [])
-    ]);
-  }
-
-  function renderReports(reports) {
-    const labels = { income: 'Recaudado', expenses: 'Gastado', balance: 'Saldo', pending: 'Pendiente' };
-    return contentSection('Informes publicados', 'informes', reports, report => [
-      node('h3', report.title || 'Informe del curso'),
-      node('p', [report.period, displayDate(report.published_at)].filter(Boolean).join(' · '), { class: 'guardian-meta' }),
-      ...Object.entries(labels)
-        .filter(([key]) => report[key] != null && Number.isFinite(Number(report[key])))
-        .map(([key, label]) => node('p', label + ': ' + currency.format(report[key])))
-    ]);
-  }
-
-  function renderNotifications(notifications, member) {
-    const unread = notifications.filter(item => !item.read).length;
-    return contentSection(unread ? 'Notificaciones (' + unread + ' nuevas)' : 'Notificaciones',
-      'notificaciones', notifications, notification => {
-        const link = node('a', notification.title || 'Novedad del curso', { href: '#' + notification.section });
-        const items = [node('p', displayDate(notification.event_at), { class: 'guardian-meta' }), link];
-        if (!notification.read) {
-          items.push(button('Marcar como leída', async () => {
-            await rpc('notification_read', { p_member: member, p_event: notification.event_id });
-            if (selected === member) await studentsPage();
-          }));
-        }
-        return items;
-      });
-  }
-
-  async function overview(member, panel) {
-    selected = member;
-    const number = ++requestNumber;
-    panel.replaceChildren();
-    message('Cargando alumno…');
-    try {
-      const result = await rpc('student_overview', { p_member: member });
-      if (number !== requestNumber) return;
-      panel.replaceChildren(
-        renderPayments(result.payments),
-        renderReports(result.reports),
-        contentSection('Avisos del curso', 'avisos', result.notices, notice => [
-          node('h3', notice.title || 'Aviso'),
-          node('p', displayDate(notice.published_at), { class: 'guardian-meta' }),
-          node('p', notice.message)
-        ]),
-        renderNotifications(result.notifications, member)
-      );
-      message('');
-    } catch (error) {
-      if (number === requestNumber) errorMessage(error);
-    }
-  }
-
   async function studentsPage() {
     title('Mis alumnos');
     const number = ++requestNumber;
-    const students = await rpc('student_list');
+    const students = await window.MX_GUARDIAN_CONTEXT.list();
     if (number !== requestNumber) return;
     if (!students.length) {
-      main.replaceChildren(node('p', 'No tienes alumnos con acceso activo.'), button('Actualizar alumnos', studentsPage));
+      main.replaceChildren(node('p', 'Aún no tienes alumnos asociados.', { class: 'card' }));
       return;
     }
-    const panel = node('div');
-    const [selector, select] = studentSelector(students, selected, student => overview(student.member_id, panel));
-    const actions = node('div', null, { class: 'guardian-actions' });
-    actions.append(button('Actualizar alumnos', studentsPage),
-      node('a', 'Entrar al panel habitual', { href: '/login.html' }));
-    main.replaceChildren(selector, actions, panel);
-    await overview(select.value, panel);
+    const picked = students.find(student => student.member_id === selected);
+    if (picked || (students.length === 1 && !new URLSearchParams(location.search).has('elegir'))) {
+      window.MX_GUARDIAN_CONTEXT.open((picked || students[0]).member_id);
+      return;
+    }
+    const grid = node('div', null, { class: 'guardian-student-grid' });
+    for (const student of students) {
+      const card = node('article', null, { class: 'card guardian-student-card' });
+      card.append(node('span', student.is_primary ? 'Apoderado principal' : 'Segundo apoderado',
+        { class: 'guardian-student-role' }), node('h2', student.student_name),
+        node('p', [...new Set([student.school_name, student.course_name].filter(Boolean))].join(' · '), { class: 'muted' }),
+        node('a', 'Abrir panel', { class: 'btn primary',
+          href: '/apoderado.html?alumno=' + encodeURIComponent(student.member_id),
+          'aria-label': 'Abrir panel de ' + student.student_name }));
+      grid.append(card);
+    }
+    main.replaceChildren(grid);
   }
 
   async function load() {

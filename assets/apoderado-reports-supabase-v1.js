@@ -71,7 +71,9 @@ function reportFromDb(row){
 }
 
 async function hydratePublished(reason){
-  const cid=courseId();
+  const guardian=await window.MX_GUARDIAN_CONTEXT?.ready;
+  if(guardian === false) return {reports:0,reason:'access'};
+  const cid=guardian?.course_id || courseId();
   if(!cid||!api()?.request)return {reports:0,reason:'missing-context'};
   const rows=await api().request('rpc/get_my_published_reports',{method:'POST',body:JSON.stringify({p_curso_id:cid})});
   const reports=(Array.isArray(rows)?rows:[]).map(reportFromDb).filter(r=>r.published);

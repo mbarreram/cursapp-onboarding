@@ -4,6 +4,7 @@
 \ir ../supabase/migrations/20260717173000_fix_payment_roles_and_notifications.sql
 \ir ../supabase/migrations/20261203123559_apoderados_vinculados.sql
 \ir ../supabase/migrations/20261203131058_apoderado_principal_importado.sql
+\ir ../supabase/migrations/20261203200359_contexto_dashboard_apoderado.sql
 begin;
 
 set local role authenticated;

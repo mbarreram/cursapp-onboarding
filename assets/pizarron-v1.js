@@ -16,13 +16,21 @@ function weekEnd(){const d=new Date();d.setDate(d.getDate()+7);return [d.getFull
 async function req(path,opts){return sb.request(path,opts||{})}
 async function loadContext(){
  state.role=role();state.user=await sb.getCurrentUser();
- const key=courseKey();if(!key)throw new Error('No hay un curso activo.');
- const isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key); const rows=await req('cursos?select=id,course_key,nombre,nivel,letra,anio,jornada,colegio_id,colegios(nombre)&'+(isUuid?'id':'course_key')+'=eq.'+encodeURIComponent(key)+'&limit=1');
+ const selected=session().dashboardMember;
+ const authorized=state.role==='apoderado' && selected && window.MX_GUARDIAN_CONTEXT
+  ? (await window.MX_GUARDIAN_CONTEXT.list()).find(student=>student.member_id===selected) : null;
+ if(state.role==='apoderado' && selected && !authorized) throw new Error('El acceso al alumno ya no está disponible.');
+ const linked=authorized && !authorized.is_primary;
+ const key=authorized?.course_key||courseKey();if(!key)throw new Error('No hay un curso activo.');
+ const isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key); const rows=linked?[{id:authorized.course_id,nombre:authorized.course_name,
+   anio:authorized.school_year,colegios:{nombre:authorized.school_name}}]:await req('cursos?select=id,course_key,nombre,nivel,letra,anio,jornada,colegio_id,colegios(nombre)&'+(isUuid?'id':'course_key')+'=eq.'+encodeURIComponent(key)+'&limit=1');
  state.course=Array.isArray(rows)?rows[0]:null;if(!state.course)throw new Error('No se encontró el curso activo.');
- const members=await req('miembros_curso?select=id,rol,nombre_apoderado,email,usuario_id&curso_id=eq.'+state.course.id+'&usuario_id=eq.'+state.user.id+'&limit=10');
+ const members=linked?[{id:authorized.member_id,rol:'apoderado',email:state.user.email}]
+  :await req('miembros_curso?select=id,rol,nombre_apoderado,email,usuario_id&curso_id=eq.'+state.course.id+'&usuario_id=eq.'+state.user.id+'&limit=10');
  state.member=(Array.isArray(members)?members:[]).find(m=>String(m.rol).toLowerCase()===state.role)||(Array.isArray(members)?members[0]:null);
  if(!state.member)throw new Error('Tu usuario no pertenece a este curso.');
  document.body.setAttribute('data-role',state.role);
+ document.body.classList.toggle('guardian-board-readonly', Boolean(linked));
  document.getElementById('pzRole').textContent=state.role.charAt(0).toUpperCase()+state.role.slice(1);
  const school=state.course.colegios?.nombre||'Colegio',course=state.course.nombre||[state.course.nivel,state.course.letra].filter(Boolean).join('');
  document.getElementById('pzCourse').textContent=school+' · '+course+(state.course.anio?' · '+state.course.anio:'');

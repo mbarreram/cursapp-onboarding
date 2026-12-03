@@ -1018,21 +1018,29 @@
   }
 
   async function hydrateOperationalFromSupabase(reason){
-    const ck = activeCourseKey();
+    const guardian = await window.MX_GUARDIAN_CONTEXT?.ready;
+    if(guardian === false) return { ok:false, reason:"guardian-access" };
+    const linked = guardian && !guardian.is_primary;
+    const ck = guardian?.course_key || activeCourseKey();
     if(!ck) return { ok:false, reason:"no-active-course" };
 
     // 1) Curso actual.
-    const cursos = await sb("cursos?course_key=eq." + q(ck) + "&select=*,colegios(*)&limit=1");
+    const cursos = linked ? [{ id:guardian.course_id, course_key:guardian.course_key, nombre:guardian.course_name,
+      colegios:{ nombre:guardian.school_name }, nivel:guardian.level, letra:guardian.letter, anio:guardian.school_year }]
+      : await sb("cursos?course_key=eq." + q(ck) + "&select=*,colegios(*)&limit=1");
     const curso = cursos[0];
     if(!curso || !curso.id) return { ok:false, reason:"course-not-found", courseKey:ck };
     const course = courseObject(curso);
 
     // 2) Datos oficiales del curso.
     const [usuariosRows, miembrosRows, campanasRows, pagosRows, avisosRows] = await Promise.all([
-      sb("usuarios?select=*&order=created_at.desc"),
-      sb("miembros_curso?curso_id=eq." + q(curso.id) + "&select=*&order=created_at.desc"),
+      linked ? [] : sb("usuarios?select=*&order=created_at.desc"),
+      linked ? [{ id:guardian.member_id, curso_id:guardian.course_id, rol:"apoderado",
+        usuario_id:guardian.user.id, email:guardian.user.email, nombre_alumno:guardian.student_name, estado:"aprobado" }]
+        : sb("miembros_curso?curso_id=eq." + q(curso.id) + "&select=*&order=created_at.desc"),
       sb("campanas?curso_id=eq." + q(curso.id) + "&select=*&order=created_at.desc"),
-      sb("pagos?curso_id=eq." + q(curso.id) + "&estado=neq.anulado&select=*&order=created_at.desc"),
+      linked ? window.MX_GUARDIAN_CONTEXT.payments(guardian.member_id)
+        : sb("pagos?curso_id=eq." + q(curso.id) + "&estado=neq.anulado&select=*&order=created_at.desc"),
       sb("avisos_curso?curso_id=eq." + q(curso.id) + "&visible=eq.true&select=*&order=created_at.desc")
     ]);
 
@@ -1113,7 +1121,8 @@
     const activeCampaignIds = new Set(activeCampaignRows.map(c=>String(c.id)));
     const miembrosById = {};
     miembros.forEach(m=>{ miembrosById[String(m.id)] = m; });
-    const payments = (pagosRows || []).filter(p=>activeCampaignIds.has(String(p && p.campana_id || ""))).map(p=>paymentFromRow(p, campanasById, miembrosById, ck));
+    const payments = (pagosRows || []).filter(p=>p && (activeCampaignIds.has(String(p.campana_id || "")) ||
+      (guardian && ["pagado","paid","conciliado"].includes(String(p.estado || "").toLowerCase())))).map(p=>paymentFromRow(p, campanasById, miembrosById, ck));
     const avisos = (avisosRows || []).filter(a=>a && a.visible !== false && (!a.expira_en || new Date(a.expira_en).getTime() >= Date.now())).map(a=>({
       id:a.id, fromSupabase:true, courseKey:ck, title:a.titulo || "", message:a.mensaje || "",
       priority:a.prioridad || "normal", type:a.tipo || "general", requiresConfirmation:!!a.requiere_confirmacion,
@@ -1529,6 +1538,8 @@
     return {synced:0, disabled:true, source:"supabase-authoritative"};
   }
   async function refresh(reason){
+    const guardian = await window.MX_GUARDIAN_CONTEXT?.ready;
+    if(guardian === false || (guardian && !guardian.is_primary)) return;
     try{
       const curso = await getCurso();
       if(!curso || !curso.id) return;
@@ -1610,6 +1621,7 @@
   }
 
   async function validate(){
+    if(window.MX_GUARDIAN_CONTEXT && await window.MX_GUARDIAN_CONTEXT.ready !== null) return;
     const s = parseJSON("cursapp_session_v1") || {};
     const email = norm(s.email || s.userEmail || (String(s.userId||"").includes("@") ? s.userId : ""));
     const userId = String(s.userId || "").trim();
