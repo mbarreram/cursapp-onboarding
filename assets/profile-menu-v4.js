@@ -88,6 +88,8 @@ function open(){
  html+=button('data-action="pizarron"','📝','Pizarrón del curso','background:#faf7ff!important;color:#5b21b6!important;');
  html+=divider();
  html+=section('Cuenta');
+ if(r==='presidente')html+=button('data-href="/gestionar-vinculos.html"','👥','Apoderados vinculados');
+ if(r==='apoderado')html+=button('data-href="/alumnos.html"','👥','Mis alumnos');
  html+=button('data-href="/perfil.html"','👤','Mi perfil');
  html+=button('data-action="notifications"','🔔','Notificaciones');
  html+=button('data-action="preferences"','⚙️','Preferencias');
