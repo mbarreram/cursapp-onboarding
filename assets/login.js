@@ -772,6 +772,21 @@ function loadJSON(k, def) {
     });
   }
 
+  async function openStudentSelectorIfNeeded(hasOperationalProfile){
+    if(new URLSearchParams(location.search).get("alumnos") === "1"){
+      location.replace("/alumnos.html");
+      return true;
+    }
+    if(hasOperationalProfile) return false;
+    // Compatibility with deployments where the new migration is still pending.
+    const students = await supaFetch("rpc/mx_guardian_student_list", {
+      method: "POST", body: "{}"
+    }).catch(() => []);
+    if(!Array.isArray(students) || !students.length) return false;
+    location.replace("/alumnos.html");
+    return true;
+  }
+
   async function loginFromSupabaseOAuthSession(authUser, authSession){
     const email = String(authUser?.email || "").trim().toLowerCase();
     if(!email) throw new Error("Google no entregó un correo válido para iniciar sesión.");
@@ -787,11 +802,10 @@ function loadJSON(k, def) {
     }catch(e){}
 
     const user = await findSupabaseUserByEmail(email);
-    if(!user) throw new Error("Tu cuenta Google inició sesión, pero no existe perfil Cursapp asociado a este correo.");
-
     const members = await findSupabaseMembersByUser(user);
-    if(!members.length){
-      throw new Error("Tu cuenta Google existe, pero no tiene roles asociados en miembros_curso.");
+    if(await openStudentSelectorIfNeeded(members.length > 0)) return null;
+    if(!user || !members.length){
+      throw new Error("Tu cuenta Google existe, pero no tiene un perfil activo en MiCursoX.");
     }
 
     const coursesById = await findSupabaseCoursesByIds(members.map(m=>m.curso_id));
@@ -823,6 +837,7 @@ function loadJSON(k, def) {
       }
 
       const remote = await loginFromSupabaseOAuthSession(session.user, session);
+      if(!remote) return true;
       const normProfiles = (remote.profiles || []).map(pr => ({
         ...pr,
         role: String(pr.role || pr.user?.role || "apoderado").toLowerCase()
@@ -1032,16 +1047,15 @@ function loadJSON(k, def) {
 
     // Seguridad real: primero valida credenciales contra Supabase Auth.
     // Si la contraseña no coincide, NO se consulta usuarios/miembros ni se crea sesión local.
-    const authSession = await supaAuthSignInPassword(email, passwordPlain);
+    await supaAuthSignInPassword(email, passwordPlain);
 
     // Perfil operativo Cursapp: usuarios/miembros_curso siguen siendo la fuente de roles/curso.
     // Se busca por email para mantener compatibilidad con registros creados antes de usar auth.users.id.
     const user = await findSupabaseUserByEmail(email);
-    if(!user) throw new Error("Usuario autenticado, pero no existe perfil Cursapp asociado.");
-
     const members = await findSupabaseMembersByUser(user);
-    if(!members.length){
-      throw new Error("Usuario existe en Supabase, pero no tiene roles asociados en miembros_curso.");
+    if(await openStudentSelectorIfNeeded(members.length > 0)) return null;
+    if(!user || !members.length){
+      throw new Error("Usuario autenticado, pero no tiene un perfil activo en MiCursoX.");
     }
     const coursesById = await findSupabaseCoursesByIds(members.map(m=>m.curso_id));
     const profiles = cacheSupabaseLoginLocally(user, members, coursesById);
@@ -1079,7 +1093,8 @@ function loadJSON(k, def) {
       let allProfiles = [];
       try{
         const remote = await loginFromSupabase(u, p);
-        if(remote && remote.user){
+        if(!remote) return;
+        if(remote.user){
           user = { userId: remote.user.id, email:u, fromSupabase:true };
           allProfiles = Array.isArray(remote.profiles) ? remote.profiles : [];
           try{ localStorage.setItem("cursapp_login_source_v1", "supabase-only"); }catch(e){}
