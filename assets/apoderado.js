@@ -88,7 +88,16 @@ if (!session || !session.userId) {
   const whoCourseLine = document.getElementById("whoCourseLine");
 // ===== Active profile (Fase 2) =====
 const KEY_ACTIVE_PROFILE = 'cursapp_active_profile_v1';
-  const sk = (base)=> (window.CURSAPP && window.CURSAPP.scopedKey) ? window.CURSAPP.scopedKey(base) : `cursapp_${base}`;
+  const scopedBases = new Map();
+  const sk = (base)=>{
+    const key = window.CURSAPP?.scopedKey?.(base) || `cursapp_${base}`;
+    scopedBases.set(key, base);
+    return key;
+  };
+  function currentStorageKey(key){
+    const base = scopedBases.get(key);
+    return base && window.MX_GUARDIAN_CONTEXT?.active() ? (window.CURSAPP?.scopedKey?.(base) || key) : key;
+  }
   const KEY_TASKS = sk("tasks_v1");
   const KEY_PAYMENTS = sk("payments_v1");
   const KEY_REPORTS = sk("monthly_reports_v1");
@@ -181,9 +190,9 @@ function isMinePayment(p){
     }catch(e){}
   })();
 
-  const load = (k, def)=>{ try{ return JSON.parse(localStorage.getItem(k) || JSON.stringify(def)); }catch{ return def; } };
+  const load = (k, def)=>{ try{ return JSON.parse(localStorage.getItem(currentStorageKey(k)) || JSON.stringify(def)); }catch{ return def; } };
   const save = (k, v)=>{
-    localStorage.setItem(k, JSON.stringify(v));
+    localStorage.setItem(currentStorageKey(k), JSON.stringify(v));
     try{ window.dispatchEvent(new CustomEvent('cursapp:dataChanged', { detail: { key: String(k||'') } })); }catch(e){}
   };
 

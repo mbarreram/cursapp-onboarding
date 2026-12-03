@@ -347,6 +347,8 @@
   // Scope por curso. Si no hay curso activo, usa global.
   if (typeof window.CURSAPP.scopedKey !== "function") {
     window.CURSAPP.scopedKey = function(base){
+      const verifiedCourse = window.MX_GUARDIAN_CONTEXT?.active()?.course_key;
+      if(verifiedCourse) return "cursapp_" + verifiedCourse + "_" + base;
       let courseKey = "global";
       try { courseKey = String(localStorage.getItem("cursapp_active_course_v1") || "global").trim() || "global"; } catch(e) {}
       return "cursapp_" + courseKey + "_" + base;

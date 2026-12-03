@@ -15,13 +15,8 @@ async function dashboard(page, member, title) {
   await expect.poll(() => page.evaluate(() => window.MX_GUARDIAN_CONTEXT?.active()?.member_id)).toBe(id(member));
   await page.waitForFunction(() => window.__testDashboardReady === true);
   await page.evaluate(() => window.go('payments'));
-  try { await expect(page.locator('#app')).toContainText(title); } catch (error) {
-    console.error(await page.evaluate(async () => {
-      try { return await window.CURSAPP.hydrateOperationalFromSupabase('test-diagnostic'); }
-      catch (error) { return String(error.stack || error); }
-    }));
-    throw error;
-  }
+  await page.evaluate(() => window.setPayFilter('all'));
+  await expect(page.locator('#app')).toContainText(title);
 }
 
 async function chooseStudent(page, member) {
