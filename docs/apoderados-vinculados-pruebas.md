@@ -25,7 +25,7 @@ psql "$GUARDIAN_TEST_DB_URL" -v ON_ERROR_STOP=1 \
   -f tests/guardian-flow-fixture.sql \
   -f supabase/migrations/20260715141353_fix_authenticated_login_rls.sql \
   -f supabase/migrations/20260717173000_fix_payment_roles_and_notifications.sql \
-  -f supabase/migrations/20261203121031_apoderados_vinculados.sql
+  -f supabase/migrations/20261203123559_apoderados_vinculados.sql
 ```
 
 Servir una copia local del sitio con la URL y clave anónima de la API aislada en `assets/supabase-config.js`. La copia puede compartir origen con la API mediante un proxy para `/auth/v1/`, `/rest/v1/` y `/functions/v1/`. Indicar la URL del sitio en `GUARDIAN_TEST_URL`, la URL HTTP de Mailpit en `GUARDIAN_TEST_MAIL_URL` y la contraseña de la fixture en `GUARDIAN_TEST_PASSWORD`. `GUARDIAN_TEST_CHROMIUM` permite usar un ejecutable Chromium instalado.
