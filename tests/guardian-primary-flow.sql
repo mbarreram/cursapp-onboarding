@@ -3,6 +3,8 @@
 begin;
 \ir guardian-primary-fixture.sql
 
+update public.usuarios set nombre='Apoderado existente' where id=test_id(7);
+
 select set_config('mx.pagos_before',(select jsonb_agg(to_jsonb(p) order by p.id)::text from pagos p),true);
 select set_config('mx.campanas_before',(select jsonb_agg(to_jsonb(c) order by c.id)::text from campanas c),true);
 select set_config('mx.students_before',(select jsonb_agg(id order by id)::text from miembros_curso),true);
@@ -104,8 +106,10 @@ select test_assert((select array_agg(member_id)=array[test_id(35)] from mx_guard
 select set_config('request.jwt.claim.sub',test_id(8)::text,true);
 select test_assert((select is_primary from mx_guardian_student_list() where member_id=test_id(34)), 'revocation preserves principal');
 reset role;
-select test_assert((select usuario_id=test_id(8) and email='persona8@example.test' and estado='aprobado' from miembros_curso where id=test_id(34)),
-  'canonical row now points to recipient');
+select test_assert((select usuario_id=test_id(8) and email='persona8@example.test' and estado='aprobado' and nombre_apoderado is null from miembros_curso where id=test_id(34)),
+  'canonical row points to recipient and does not attribute the previous contact name');
+select test_assert((select nombre_apoderado='Apoderado existente' from miembros_curso where id=test_id(35)),
+  'canonical row shows the verified existing account profile name');
 select test_assert((select jsonb_agg(id order by id)::text=current_setting('mx.students_before') from miembros_curso), 'all original member ids preserved');
 select test_assert((select jsonb_agg(to_jsonb(p) order by p.id)::text=current_setting('mx.pagos_before') from pagos p), 'all payment columns and ids unchanged');
 select test_assert((select jsonb_agg(to_jsonb(c) order by c.id)::text=current_setting('mx.campanas_before') from campanas c), 'all campaign rows unchanged');

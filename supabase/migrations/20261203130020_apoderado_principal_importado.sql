@@ -113,7 +113,8 @@ begin
     select nullif(btrim(u.nombre), '') into profile_name from public.usuarios u where u.id = caller;
     update public.miembros_curso
     set usuario_id = caller, email = recipient, estado = 'aprobado',
-        nombre_apoderado = coalesce(profile_name, nombre_apoderado)
+        nombre_apoderado = coalesce(profile_name,
+          case when lower(btrim(student.email)) = recipient then student.nombre_apoderado end)
     where id = student.id and usuario_id is null;
   else
     if student.usuario_id is null or caller = student.usuario_id or student.estado is distinct from 'aprobado' then
