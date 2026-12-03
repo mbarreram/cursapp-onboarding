@@ -339,7 +339,7 @@ async function main() {
     await linked.getByRole('button', { name: 'Comprobante' }).first().click();
     await expect(linked.locator('#modalRoot')).toContainText('Cuota 1');
     const shared = await rpc(linked, 'student_overview', { p_member: id(31) });
-    assert.equal(shared.status, 200);
+    assert.ok(shared.data.notifications.length);
     const avisos = await linked.evaluate(() =>
       window.CURSAPP_SUPABASE.request('avisos_curso?visible=eq.true&select=titulo'));
     assert.ok(avisos.some(row => row.titulo === 'Aviso visible'));
