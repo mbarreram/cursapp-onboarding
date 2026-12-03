@@ -35,7 +35,10 @@ async function googleInvitation(page, url, address) {
     assert.equal(callback.hash, '');
     assert.deepEqual([...callback.searchParams.keys()].sort(), ['invitacion', 'oauth']);
     callback.searchParams.set('code', 'synthetic-google-code');
-    await route.fulfill({ status: 302, headers: { Location: callback.href } });
+    await route.fulfill({
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(callback.href)})</script>`
+    });
   });
   await page.route('**/auth/v1/token?grant_type=pkce', async route => {
     if (route.request().postDataJSON().auth_code !== 'synthetic-google-code') return route.continue();
@@ -379,10 +382,10 @@ async function main() {
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
 
     await checkPrimaryFlow(browser, president, otherPresident, linked, stranger);
-    console.log('Chromium: imported primary invitations, new and existing accounts, concurrent acceptance, canonical payments and secondary-only revocation passed.');
+    console.log(engine.name() + ': imported primary invitations, new and existing accounts, concurrent acceptance, canonical payments and secondary-only revocation passed.');
     await checkLegacyRoles(browser);
-    console.log('Chromium: President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
-    console.log('Chromium: email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
+    console.log(engine.name() + ': President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
+    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
   } finally {
     await browser.close();
   }
