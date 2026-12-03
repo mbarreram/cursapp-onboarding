@@ -169,6 +169,7 @@ async function checkLegacyRoles(browser) {
       return JSON.parse(localStorage.getItem('cursapp_session_v1') || '{}').role;
     })).toBe(role);
     if (role === 'presidente') {
+      await page.waitForLoadState('domcontentloaded');
       await page.goto(app + '/apoderados.html');
       const search = page.getByRole('searchbox');
       await expect(page.getByRole('link', { name: 'Administrar vínculos' }).first()).toBeVisible();
