@@ -1,8 +1,9 @@
 \set ON_ERROR_STOP on
 begin;
 update pagos set metodo_pago='webpay', comprobante_url='private-proof' where id=test_id(61);
-insert into curso_pizarron_posts values (test_id(71),test_id(21),'Aviso del pizarrón'),(test_id(72),test_id(22),'Otro curso');
-insert into curso_pizarron_colaboraciones values (test_id(73),test_id(21),test_id(71));
+insert into curso_pizarron_posts values (test_id(71),test_id(21),'Aviso del pizarrón',true),
+  (test_id(72),test_id(22),'Otro curso',true),(test_id(74),test_id(21),'Archivado',false);
+insert into curso_pizarron_colaboraciones values (test_id(73),test_id(21),test_id(71)),(test_id(75),test_id(21),test_id(74));
 set local role authenticated;
 select set_config('request.jwt.claim.sub',test_id(1)::text,true);
 select set_config('mx.primary',mx_guardian_dashboard_payments(test_id(31))::text,true);

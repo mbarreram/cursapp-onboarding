@@ -338,6 +338,20 @@ async function main() {
     await expect(linked.getByRole('button', { name: 'Comprobante' }).first()).toBeVisible();
     await linked.getByRole('button', { name: 'Comprobante' }).first().click();
     await expect(linked.locator('#modalRoot')).toContainText('Cuota 1');
+    const shared = await rpc(linked, 'student_overview', { p_member: id(31) });
+    assert.equal(shared.status, 200);
+    const avisos = await linked.evaluate(() =>
+      window.CURSAPP_SUPABASE.request('avisos_curso?visible=eq.true&select=titulo'));
+    assert.ok(avisos.some(row => row.titulo === 'Aviso visible'));
+    const notifications = await linked.evaluate(() => window.CURSAPP_NOTIFICATIONS.refresh());
+    const notice = notifications.find(event => event.title === 'Aviso visible');
+    assert.ok(notice);
+    assert.ok(notifications.some(event => event.title === 'Informe visible'));
+    await linked.evaluate(event => window.CURSAPP_NOTIFICATIONS.mark([event]), notice.id);
+    assert.ok(await linked.evaluate(event => window.CURSAPP_NOTIFICATIONS.getRows()
+      .some(row => row.id === event && row.is_read), notice.id));
+    await expect.poll(() => linked.evaluate(() => window.MICURSOX_APO_REPORTS_STATE?.reports
+      .some(report => report.title === 'Informe visible'))).toBe(true);
     await linked.goto(app + '/pizarron.html');
     await expect(linked.locator('#pzCourse')).toContainText('Colegio 1');
 
@@ -401,7 +415,7 @@ async function main() {
       await checkLegacyRoles(browser);
       console.log(engine.name() + ': President, Treasurer, Guardian, accent-insensitive search and general invitation passed.');
     }
-    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation passed.');
+    console.log(engine.name() + ': email delivery, new and existing accounts, three schools, shared charges, access denial, individual revocation passed.');
   } finally {
     await browser.close();
   }

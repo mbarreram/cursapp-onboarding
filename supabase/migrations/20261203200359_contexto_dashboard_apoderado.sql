@@ -14,9 +14,12 @@ create policy guardian_link_notice_select on public.avisos_curso for select to a
   using (visible and (expira_en is null or expira_en >= now()) and private.mx_guardian_linked_course(curso_id));
 
 create policy guardian_link_board_select on public.curso_pizarron_posts for select to authenticated
-  using (private.mx_guardian_linked_course(curso_id));
+  using (activo and private.mx_guardian_linked_course(curso_id));
 create policy guardian_link_board_item_select on public.curso_pizarron_colaboraciones for select to authenticated
-  using (private.mx_guardian_linked_course(curso_id));
+  using (private.mx_guardian_linked_course(curso_id) and exists (
+    select 1 from public.curso_pizarron_posts p
+    where p.id = post_id and p.curso_id = curso_pizarron_colaboraciones.curso_id and p.activo
+  ));
 
 create function guardian_api.mx_guardian_dashboard_students()
 returns table(member_id uuid, student_name text, course_name text, school_name text,

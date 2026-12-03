@@ -47,7 +47,7 @@ alter table public.pagos add column metodo_pago text, add column conciliacion_es
 alter table public.campanas add column created_at timestamptz default now(), add column estado text;
 alter table public.avisos_curso add column prioridad text, add column requiere_confirmacion boolean,
   add column tipo text;
-create table public.curso_pizarron_posts(id uuid primary key, curso_id uuid, titulo text);
+create table public.curso_pizarron_posts(id uuid primary key, curso_id uuid, titulo text, activo boolean default true);
 create table public.curso_pizarron_colaboraciones(id uuid primary key, curso_id uuid, post_id uuid);
 alter table public.curso_pizarron_posts enable row level security;
 alter table public.curso_pizarron_colaboraciones enable row level security;
