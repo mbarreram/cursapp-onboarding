@@ -344,7 +344,9 @@ async function main() {
     await linked.goto(right);
     await linked.getByRole('button', { name: 'Aceptar vínculo' }).click();
     await dashboard(linked, 33, 'Cuota 3');
-    await linked.goto(app + '/alumnos.html?elegir=1');
+    await linked.locator('#menuBtn').click();
+    await linked.getByRole('button', { name: /Mis alumnos/ }).click();
+    await expect(linked).toHaveURL(/\/alumnos\.html\?elegir=1$/);
     const cards = linked.locator('.guardian-student-card');
     await expect(cards).toHaveCount(3);
     for (const n of [1, 2, 3]) {
