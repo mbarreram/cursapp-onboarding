@@ -24,14 +24,28 @@ async function openInvitation(page, url, address) {
   await expect(page.getByRole('button', { name: 'Aceptar vínculo' })).toBeVisible();
 }
 
+const inviteSubject = 'Tu invitación de apoderado en MiCursoX';
+
+async function mailFor(address) {
+  const listing = await fetch(mail + '/api/v1/messages').then(response => response.json());
+  return listing.messages.filter(message => message.To.some(to => to.Address === address));
+}
+
 async function issue(page, student, address) {
+  const prior = new Set((await mailFor(address)).map(message => message.ID));
   await page.getByLabel(selectLabel).selectOption(id(student));
   await page.getByLabel('Correo del segundo apoderado').fill(address);
-  await page.getByRole('button', { name: 'Generar invitación' }).click();
-  const url = await page.getByLabel(/Enlace de invitación/).inputValue();
-  assert.match(new URL(url).hash, /^#invitacion=[0-9a-f]{64}$/);
-  await page.getByRole('button', { name: 'Listo' }).click();
+  await page.getByRole('button', { name: 'Enviar invitación' }).click();
   await expect(page.getByText('Invitación pendiente', { exact: false })).toBeVisible();
+  let url;
+  await expect.poll(async () => {
+    const found = (await mailFor(address)).find(message => message.Subject === inviteSubject && !prior.has(message.ID));
+    if (!found) return false;
+    const message = await fetch(mail + '/api/v1/message/' + found.ID).then(response => response.json());
+    url = message.Text.match(/https?:\/\/\S+#invitacion=[0-9a-f]{64}/)?.[0];
+    return Boolean(url);
+  }).toBe(true);
+  assert.equal(new URL(url).origin, new URL(app).origin);
   return url;
 }
 
@@ -49,11 +63,19 @@ async function rpc(page, name, args = {}) {
   }, { name, args });
 }
 
+async function edgeInvite(page, member, address) {
+  return page.evaluate(async ({ member, address }) => {
+    const { error } = await window.CURSAPP_SUPABASE.functions.invoke('guardian-invitation', {
+      body: { member_id: member, email: address }
+    });
+    return error?.status;
+  }, { member, address });
+}
+
 async function confirmationAddress(recipient) {
   let verificationUrl;
   await expect.poll(async () => {
-    const listing = await fetch(mail + '/api/v1/messages').then(response => response.json());
-    const found = listing.messages.find(message => message.To.some(to => to.Address === recipient));
+    const found = (await mailFor(recipient)).find(message => message.Subject !== inviteSubject);
     if (!found) return false;
     const message = await fetch(mail + '/api/v1/message/' + found.ID).then(response => response.json());
     verificationUrl = message.HTML.match(/href="([^"]*\/verify\?[^"]+)"/)?.[1]?.replaceAll('&amp;', '&');
@@ -118,8 +140,9 @@ async function main() {
     await expect(president.getByLabel(selectLabel).locator('option')).toHaveCount(2);
     await expect(otherPresident.getByLabel(selectLabel).locator('option')).toHaveCount(1);
     await expect(treasurer.getByText('No hay alumnos disponibles', { exact: false })).toBeVisible();
-    assert.equal((await rpc(treasurer, 'invite', { p_member: id(31), p_email: email(2) })).status, 403);
-    assert.equal((await rpc(president, 'invite', { p_member: id(33), p_email: email(2) })).status, 403);
+    assert.equal(await edgeInvite(treasurer, id(31), email(2)), 403);
+    assert.equal(await edgeInvite(president, id(33), email(2)), 403);
+    assert.equal((await rpc(president, 'invite', { p_member: id(31), p_email: email(2), p_actor: id(4) })).status, 403);
 
     const left = await issue(president, 31, email(7));
     const right = await issue(otherPresident, 33, email(7));
@@ -164,9 +187,11 @@ async function main() {
     await newcomer.getByLabel('Correo', { exact: true }).fill(email(8));
     await newcomer.getByLabel('Contraseña', { exact: true }).fill(password);
     await newcomer.getByRole('button', { name: 'Crear cuenta' }).click();
-    await expect(newcomer.getByText('Confirma tu correo', { exact: false })).toBeVisible();
-    await newcomer.goto(await confirmationAddress(email(8)));
-    await openInvitation(newcomer, fresh, email(8));
+    if (process.env.GUARDIAN_TEST_AUTOCONFIRM !== 'true') {
+      await expect(newcomer.getByText('Confirma tu correo', { exact: false })).toBeVisible();
+      await newcomer.goto(await confirmationAddress(email(8)));
+      await openInvitation(newcomer, fresh, email(8));
+    }
     await newcomer.getByRole('button', { name: 'Aceptar vínculo' }).click();
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
     await expect(newcomer.getByLabel(selectLabel).locator('option')).toHaveCount(1);
@@ -192,7 +217,7 @@ async function main() {
     await expect(newcomer.locator(financeLabel)).toContainText('Cuota 2');
 
     await checkLegacyRoles(browser);
-    console.log('Chromium: invitation, real email signup and confirmation, existing account, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
+    console.log('Chromium: email delivery, new and existing accounts, three schools, shared charges, reports, notices, notifications, access denial, individual revocation and legacy role entry passed.');
   } finally {
     await browser.close();
   }

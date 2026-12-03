@@ -62,7 +62,7 @@ test.describe('Perfil Supabase-first', () => {
     const prefsPost = page.waitForRequest(req => req.url().includes('/rest/v1/preferencias_notificaciones') && req.method() === 'POST');
     await page.locator('#pfPrefsSave').click();
     expect((await prefsPost).postDataJSON().usuario_id).toBe(USER_ID);
-    await expect(page.locator('#pfPrefsMessage')).toContainText('Supabase');
+    await expect(page.locator('#pfPrefsMessage')).toHaveText('Preferencias guardadas correctamente.');
 
     await page.locator('#pfPasswordOpen').click();
     await expect(page.locator('#pfCurrentPassword')).toHaveAttribute('type', 'password');

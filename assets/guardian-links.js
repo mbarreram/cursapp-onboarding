@@ -186,33 +186,18 @@
     } else if (student.can_invite) {
       const form = node('form', null, { class: 'guardian-form' });
       const [emailLabel, email] = field('Correo del segundo apoderado', { type: 'email', required: '', maxlength: '254' });
-      const submit = node('button', 'Generar invitación', { type: 'submit', class: 'btn' });
+      const submit = node('button', 'Enviar invitación', { type: 'submit', class: 'btn' });
       form.append(emailLabel, submit);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         busy(submit, async () => {
           const recipient = email.value.trim();
-          const issued = await rpc('invite', { ...member, p_email: recipient });
-          const url = new URL('/alumnos.html', location.origin);
-          url.hash = new URLSearchParams({ invitacion: issued }).toString();
-          const [linkLabel, link] = field('Enlace de invitación · Válido por 48 horas', { readonly: '' });
-          link.value = url.href;
-          const actions = node('div', null, { class: 'guardian-actions' });
-          actions.append(button('Copiar enlace', async () => {
-            link.select();
-            if (navigator.clipboard) {
-              await navigator.clipboard.writeText(url.href);
-              message('Enlace copiado.');
-            } else {
-              message('El enlace está seleccionado. Usa la opción Copiar de tu navegador.');
-            }
-          }), node('a', 'Enviar por correo', {
-            class: 'btn ghost',
-            href: 'mailto:' + encodeURIComponent(recipient) + '?subject=' + encodeURIComponent('Invitación de MiCursoX') +
-              '&body=' + encodeURIComponent('Te invito a vincular tu cuenta de apoderado en MiCursoX. Abre este enlace con tu correo de invitación:\n\n' + url.href)
-          }));
-          body.replaceChildren(linkLabel, actions, button('Listo', () => management(student.member_id)));
-          link.focus();
+          const { error } = await api.functions.invoke('guardian-invitation', {
+            body: { member_id: student.member_id, email: recipient }
+          });
+          if (error) throw error;
+          await management(student.member_id);
+          message('Invitación enviada a ' + recipient + '.');
         });
       });
       body.append(form);

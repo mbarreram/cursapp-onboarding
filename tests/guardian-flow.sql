@@ -9,18 +9,20 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', test_id(4)::text, true);
 select test_assert((select count(*)=2 from mx_guardian_manage_list()), 'president sees only their schools');
 select test_assert((select count(*)=2 from pagos), 'president keeps payment reading');
+select test_assert(not has_function_privilege('public.mx_guardian_invite(uuid,text,uuid)','execute'),
+  'president cannot obtain raw invitation tokens');
+set local role service_role;
 do $$
 begin
-  perform mx_guardian_invite(test_id(33),'persona7@example.test');
+  perform mx_guardian_invite(test_id(33),'persona7@example.test',test_id(4));
   raise exception 'President invited someone from another school';
 exception when insufficient_privilege then null;
 end $$;
-select mx_guardian_invite(test_id(31),' PERSONA7@EXAMPLE.TEST ') as invitation_one \gset
-select mx_guardian_invite(test_id(32),'persona8@example.test') as invitation_two \gset
+select mx_guardian_invite(test_id(31),' PERSONA7@EXAMPLE.TEST ',test_id(4))->>'token' as invitation_one \gset
+select mx_guardian_invite(test_id(32),'persona8@example.test',test_id(4))->>'token' as invitation_two \gset
 select set_config('mx.invitation_one', :'invitation_one', true);
 select set_config('mx.invitation_two', :'invitation_two', true);
-select set_config('request.jwt.claim.sub', test_id(5)::text, true);
-select mx_guardian_invite(test_id(33),'persona7@example.test') as invitation_three \gset
+select mx_guardian_invite(test_id(33),'persona7@example.test',test_id(5))->>'token' as invitation_three \gset
 
 set local role anon;
 select test_assert(not has_function_privilege('public.mx_guardian_accept(text)','execute'), 'anon denied acceptance');
@@ -87,10 +89,13 @@ select test_assert((select count(*)=1 from pagos where id=test_id(61) and estado
 select set_config('request.jwt.claim.sub',test_id(4)::text,true);
 select link_id as active_link from mx_guardian_manage_list() where member_id=test_id(31) \gset
 select mx_guardian_revoke(test_id(31), :'active_link');
-select mx_guardian_invite(test_id(31),'persona7@example.test') as cancelled_token \gset
+set local role service_role;
+select mx_guardian_invite(test_id(31),'persona7@example.test',test_id(4))->>'token' as cancelled_token \gset
+set local role authenticated;
 select invitation_id as cancelled_id from mx_guardian_manage_list() where member_id=test_id(31) \gset
 select mx_guardian_cancel(test_id(31), :'cancelled_id');
-select mx_guardian_invite(test_id(31),'persona7@example.test') as expired_token \gset
+set local role service_role;
+select mx_guardian_invite(test_id(31),'persona7@example.test',test_id(4))->>'token' as expired_token \gset
 reset role;
 update private.mx_guardian_invitations set expires_at = now()-interval '1 hour'
 where token_hash = sha256(convert_to(:'expired_token','UTF8'));
