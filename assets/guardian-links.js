@@ -10,7 +10,7 @@
   const invitation = window.MX_INVITATION_AUTH;
   let token = !managing && new URLSearchParams(location.search).get('invitacion') === '1' ? invitation.read() : null;
   let user;
-  let selected;
+  let register = false;
   let requestNumber = 0;
   let authRequestNumber = 0;
 
@@ -19,7 +19,8 @@
     const incoming = new URLSearchParams(location.hash.slice(1)).get('invitacion');
     if (!invitation.save(incoming)) return false;
     token = incoming;
-    history.replaceState(null, '', location.pathname + location.search);
+    register = false;
+    history.replaceState(null, '', invitation.resume);
     return true;
   }
 
@@ -44,8 +45,8 @@
     message(trusted ? error.message : 'No pudimos completar la solicitud. Intenta nuevamente.', true);
   }
 
-  function button(text, action) {
-    const el = node('button', text, { type: 'button', class: 'btn ghost' });
+  function button(text, action, className = 'btn ghost') {
+    const el = node('button', text, { type: 'button', class: className });
     el.addEventListener('click', () => busy(el, action));
     return el;
   }
@@ -84,24 +85,37 @@
     document.title = text + ' · MiCursoX';
   }
 
-  function acceptForm() {
+  const invitationForm = !managing && window.MX_GUARDIAN_INVITATION_FORM({ node, button, field });
+
+  async function welcome(number) {
+    const current = token;
+    const data = await invitation.preview(current);
+    if (number !== authRequestNumber || current !== token) return;
     title('Invitación de apoderado');
-    const panel = node('section', null, { class: 'card' });
-    panel.append(node('p', 'Sesión: ' + user.email),
-      node('p', 'Ingresa con el correo que recibió la invitación.'),
-      button('Cambiar cuenta', signOut),
-      button('Aceptar vínculo', async () => {
-        const current = token;
-        const member = await rpc('accept', { p_token: current });
+    if (!data) {
+      main.replaceChildren(node('p', 'Esta invitación ya no está disponible. Solicita una nueva a la directiva.',
+        { class: 'card' }));
+      return;
+    }
+    const options = {
+      user, register, change: signOut, resume: load,
+      showRegistration() {
+        register = true;
+        invitationForm.render(main, data, { ...options, register });
+      },
+      async accept(profile) {
+        const member = profile ? await rpc('onboard_accept', {
+          p_token: current, p_name: profile.name, p_phone: profile.phone, p_terms: profile.terms,
+          p_privacy: profile.privacy, p_browser: navigator.userAgent.slice(0, 500)
+        }) : await rpc('accept', { p_token: current });
         if (current !== token) return;
-        selected = member;
         invitation.clear(current);
         token = null;
         history.replaceState(null, '', location.pathname);
-        await load();
-        message('Vínculo aceptado.');
-      }));
-    main.replaceChildren(panel);
+        window.MX_GUARDIAN_CONTEXT.open(member);
+      }
+    };
+    invitationForm.render(main, data, options);
   }
 
   function invitationState(student, kind, body) {
@@ -156,7 +170,7 @@
       node('p', primaryStates[student.primary_state]));
     if (student.primary_name) primary.append(node('strong', student.primary_name));
     if (student.primary_email) primary.append(node('p', student.primary_email, { class: 'guardian-meta' }));
-    if (!invitationState(student, 'primary', primary) && student.can_invite_primary) {
+    if (student.primary_state !== 'associated' && !invitationState(student, 'primary', primary) && student.can_invite_primary) {
       primary.append(inviteForm(student, 'primary', 'apoderado principal'));
     }
 
@@ -223,9 +237,8 @@
       main.replaceChildren(node('p', 'Aún no tienes alumnos asociados.', { class: 'card' }));
       return;
     }
-    const picked = students.find(student => student.member_id === selected);
-    if (picked || (students.length === 1 && !new URLSearchParams(location.search).has('elegir'))) {
-      window.MX_GUARDIAN_CONTEXT.open((picked || students[0]).member_id);
+    if (students.length === 1 && !new URLSearchParams(location.search).has('elegir')) {
+      window.MX_GUARDIAN_CONTEXT.open(students[0].member_id);
       return;
     }
     const grid = node('div', null, { class: 'guardian-student-grid' });
@@ -256,13 +269,13 @@
     user = currentUser;
     message('');
     if (signout) signout.hidden = !user;
-    if (!user) {
+    if (token && !managing) {
+      await welcome(number);
+    } else if (!user) {
       if (managing) main.replaceChildren(node('a', 'Iniciar sesión', { href: '/login.html' }));
-      else location.replace(token ? invitation.login : '/login.html?alumnos=1');
+      else location.replace('/login.html?alumnos=1');
     } else if (managing) {
       await management(new URLSearchParams(location.search).get("member"));
-    } else if (token) {
-      acceptForm();
     } else {
       await studentsPage();
     }
