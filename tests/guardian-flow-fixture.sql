@@ -117,6 +117,10 @@ insert into public.miembros_curso values
   (test_id(42),test_id(22),test_id(4),'presidente','aprobado',null),
   (test_id(43),test_id(23),test_id(5),'presidente','aprobado',null),
   (test_id(44),test_id(21),test_id(6),'tesorero','aprobado',null);
+\if :{?guardian_real_auth}
+insert into public.miembros_curso values (test_id(45),test_id(23),test_id(7),'tesorero','aprobado',null);
+\endif
+
 insert into public.campanas select test_id(50+n),test_id(20+n),'Cuota '||n,1000*n,1000*n,true,current_date+7
 from generate_series(1,3) n;
 insert into public.pagos(id,miembro_id,curso_id,campana_id,periodo,fecha_vencimiento,estado,monto,monto_pagado,paid_at)

@@ -415,6 +415,20 @@ async function main() {
     await dashboard(newcomer, 32, 'Cuota 2');
 
     await checkPrimaryFlow(browser, president, otherPresident, linked, stranger);
+    await chooseStudent(linked, 35);
+    await dashboard(linked, 35, '1.900');
+    await linked.locator('#menuBtn').click();
+    await linked.getByRole('button', { name: /Cambiar rol/ }).click();
+    await expect(linked).toHaveURL(/\/tesorero\.html/);
+    await expect(linked.locator('.bottomNav [data-tab="conciliacion"]').first()).toBeAttached();
+    console.log(engine.name() + ': mixed primary, secondary and treasurer roles retained.');
+
+    const traditional = await browser.newPage();
+    await traditional.goto(app + '/login.html');
+    await traditional.getByRole('link', { name: /Soy apoderado/ }).click();
+    await expect(traditional).toHaveURL(/\/onboarding\/dashboard\.html\?mode=apoderado/);
+    await traditional.close();
+
     console.log(engine.name() + ': imported primary invitations, new and existing accounts, concurrent acceptance, canonical payments and secondary-only revocation passed.');
     if (!process.env.GUARDIAN_TEST_INVITATION_ONLY) {
       await checkLegacyRoles(browser);

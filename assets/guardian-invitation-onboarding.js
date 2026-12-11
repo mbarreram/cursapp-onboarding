@@ -36,7 +36,7 @@ window.MX_GUARDIAN_INVITATION_FORM = function (ui) {
     const input = node('input', null, { type: 'checkbox', required: '' });
     const wrapper = node('label', null, { class: 'guardian-consent' });
     const text = node('span', label + ' ');
-    text.append(node('a', link, { href: '/index.html#' + anchor, target: '_blank', rel: 'noopener noreferrer' }));
+    text.append(node('a', link, { href: '/legal.html#' + anchor, target: '_blank', rel: 'noopener noreferrer' }));
     wrapper.append(input, text);
     return [wrapper, input];
   }
