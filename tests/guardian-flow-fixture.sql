@@ -8,11 +8,13 @@ create extension if not exists pgcrypto;
 create schema auth;
 create function auth.uid() returns uuid language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
+create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, created_at timestamptz default now());
 \endif
 create table public.colegios(id uuid primary key, nombre text, nombre_oficial text);
 create table public.cursos(id uuid primary key, colegio_id uuid references public.colegios, nombre text, course_key text);
-create table public.usuarios(id uuid primary key, email text unique, estado text default 'activo', nombre text);
+create table public.usuarios(id uuid primary key, email text unique, estado text default 'activo', nombre text, telefono text, created_at timestamptz default now(), avatar_url text);
+create table public.consentimientos_usuario(usuario_id uuid, version text, terminos_aceptados boolean,
+  privacidad_aceptada boolean, mercado_aceptado boolean, navegador text);
 create table public.miembros_curso(
   id uuid primary key, curso_id uuid references public.cursos,
   usuario_id uuid references public.usuarios, rol text, estado text default 'aprobado', nombre_alumno text
@@ -100,7 +102,7 @@ select test_id(n), '00000000-0000-0000-0000-000000000000', 'persona'||n||'@examp
   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '', '', ''
 from generate_series(1,7) n;
 \else
-insert into auth.users
+insert into auth.users(id,email,email_confirmed_at)
 select test_id(n), 'persona' || n || '@example.test', case when n <> 9 then now() end
 from generate_series(1,9) n;
 \endif
@@ -115,6 +117,10 @@ insert into public.miembros_curso values
   (test_id(42),test_id(22),test_id(4),'presidente','aprobado',null),
   (test_id(43),test_id(23),test_id(5),'presidente','aprobado',null),
   (test_id(44),test_id(21),test_id(6),'tesorero','aprobado',null);
+\if :{?guardian_real_auth}
+insert into public.miembros_curso values (test_id(45),test_id(23),test_id(7),'tesorero','aprobado',null);
+\endif
+
 insert into public.campanas select test_id(50+n),test_id(20+n),'Cuota '||n,1000*n,1000*n,true,current_date+7
 from generate_series(1,3) n;
 insert into public.pagos(id,miembro_id,curso_id,campana_id,periodo,fecha_vencimiento,estado,monto,monto_pagado,paid_at)

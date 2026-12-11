@@ -5,6 +5,7 @@
 \ir ../supabase/migrations/20261203123559_apoderados_vinculados.sql
 \ir ../supabase/migrations/20261203131058_apoderado_principal_importado.sql
 \ir ../supabase/migrations/20261203202616_contexto_dashboard_apoderado.sql
+\ir ../supabase/migrations/20261211124038_onboarding_invitacion_individual.sql
 begin;
 
 set local role authenticated;

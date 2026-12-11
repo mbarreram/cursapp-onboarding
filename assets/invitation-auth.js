@@ -32,6 +32,12 @@
       const normalized = normalize(email);
       return Boolean(normalized && pending()?.recoveryEmail === normalized);
     },
+    preview(token = pending()?.token) {
+      if (!valid(token)) return Promise.resolve(null);
+      return window.CURSAPP_SUPABASE.request('rpc/mx_guardian_invitation_preview', {
+        method: 'POST', cache: 'no-store', body: JSON.stringify({ p_token: token })
+      });
+    },
     login: '/login.html?invitacion=1',
     resume: '/alumnos.html?invitacion=1'
   });
