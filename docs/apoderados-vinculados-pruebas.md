@@ -28,7 +28,7 @@ psql "$GUARDIAN_TEST_DB_URL" -v ON_ERROR_STOP=1 \
   -f supabase/migrations/20261203123559_apoderados_vinculados.sql \
   -f supabase/migrations/20261203131058_apoderado_principal_importado.sql \
   -f supabase/migrations/20261203202616_contexto_dashboard_apoderado.sql \
-  -f supabase/migrations/20261211130000_onboarding_invitacion_individual.sql \
+  -f supabase/migrations/20261211124038_onboarding_invitacion_individual.sql \
   -f tests/guardian-primary-fixture.sql
 ```
 
