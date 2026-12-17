@@ -45,3 +45,16 @@ jobs:
         env:
           PGPASSWORD: isolated-test-only
         run: psql -h localhost -U postgres -d guardian_test -v ON_ERROR_STOP=1 -f tests/guardian-onboarding-flow.sql
+      - name: Test revocation notification queue and scoped access
+        env:
+          PGPASSWORD: isolated-test-only
+        run: psql -h localhost -U postgres -d guardian_test -v ON_ERROR_STOP=1 -f tests/guardian-revocation-mail.sql
+  guardian-header-and-mail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate account header and mail worker with synthetic data
+        run: node --experimental-strip-types --test tests/guardian-header.test.cjs tests/guardian-revocation-mail.test.cjs

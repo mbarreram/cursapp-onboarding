@@ -1248,12 +1248,13 @@ function dueBadge(iso){
     const courseText = ident.courseShort || `${c.level || ""}${c.letter || ""} ${c.year || ""}`.trim() || "Curso actual";
     const schoolText = ident.schoolName || c.schoolName || c.colegio || c.school || "Colegio";
     if(title) title.textContent = name;
-    if(logo) logo.textContent = String(name).trim().charAt(0).toUpperCase() || "A";
     const guardian = window.MX_GUARDIAN_CONTEXT?.active();
-    const roleLabel = guardian ? (guardian.is_primary ? "Apoderado principal" : "Segundo apoderado") : "Apoderado";
+    const initials = String(name).trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0] || "").join("").toLocaleUpperCase("es-CL") || "A";
+    if(logo) logo.textContent = initials;
+    const roleLabel = guardian ? (guardian.is_primary ? "Apoderado principal" : "Apoderado vinculado") : "Apoderado";
     whoCourseLine.innerHTML = `
-      <div class="apoHeaderRole">${esc(roleLabel)} de ${esc(guardian?.student_name || apoFirstName(studentName) || "Alumno/a")}</div>
-      <div class="apoHeaderCourse">${esc(schoolText)} · <b>${esc(courseText)}</b></div>
+      <div class="apoHeaderRole">${esc(guardian?.student_name || studentName || "Alumno/a")} · <span class="apoHeaderGuardianRole">${esc(roleLabel)}</span></div>
+      <div class="apoHeaderCourse"><b>${esc(courseText)}</b> · ${esc(schoolText)}</div>
     `;
     try{ keepApoV45BellAlive(); }catch(e){}
     try{ installApoV47FloatingMessages(); }catch(e){}
