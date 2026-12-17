@@ -180,7 +180,8 @@
       if (student.linked_name || student.linked_email) secondary.append(node('strong', student.linked_name || student.linked_email));
       if (student.linked_name && student.linked_email) secondary.append(node('p', student.linked_email, { class: 'guardian-meta' }));
       secondary.append(button('Revocar vínculo', async () => {
-        if (!window.confirm('¿Revocar el acceso del segundo apoderado de este alumno?')) return;
+        if (!window.confirm('¿Desvincular al segundo apoderado de ' + student.student_name +
+          '? Perderá el acceso solo a este alumno. Los pagos, otros vínculos y roles de ambas cuentas se conservarán.')) return;
         await rpc('revoke', { p_member: student.member_id, p_link: student.link_id });
         await management(student.member_id);
         message('Vínculo revocado.');
@@ -253,6 +254,16 @@
       grid.append(card);
     }
     main.replaceChildren(grid);
+    // Allow a linked guardian who is also on a board to return without logging out.
+    const currentUser = user;
+    if (!currentUser?.id) return;
+    const memberships = await api.request('miembros_curso?usuario_id=eq.' + encodeURIComponent(currentUser.id) +
+      '&estado=eq.aprobado&select=rol', { cache: 'no-store' }).catch(() => []);
+    if (number !== requestNumber || currentUser !== user || !grid.isConnected) return;
+    if (Array.isArray(memberships) && memberships.some(row => ['presidente', 'tesorero'].includes(row.rol))) {
+      main.prepend(node('a', 'Volver a la directiva', { class: 'btn ghost guardian-return',
+        href: '/login.html?roles=1' }));
+    }
   }
 
   async function load() {
