@@ -54,3 +54,12 @@
 .guardian-password-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .guardian-password-row + small { color: #475569; }
 .guardian-password-row:has([aria-invalid="true"]) + small { color: #9f1239; }
+
+/* Only these standalone pages: respect the mobile safe area without changing dashboard layout. */
+body.guardian-page > header { padding-top: env(safe-area-inset-top, 0px); }
+.guardian-header > a { min-width: 0; }
+.guardian-header > :last-child { flex-shrink: 0; }
+.guardian-wrap .guardian-return { display: inline-flex; align-items: center; margin-bottom: 16px; text-decoration: none; }
+.guardian-welcome .guardian-consent { align-items: flex-start; }
+.guardian-welcome input[type="checkbox"] { width: 20px; height: 20px; padding: 0; margin: 0; }
+.guardian-password-row .btn { min-width: 44px; padding-inline: 12px; }
