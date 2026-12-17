@@ -421,7 +421,17 @@ async function main() {
     await linked.getByRole('button', { name: /Cambiar rol/ }).click();
     await expect(linked).toHaveURL(/\/tesorero\.html/);
     await expect(linked.locator('.bottomNav [data-tab="conciliacion"]').first()).toBeAttached();
-    console.log(engine.name() + ': mixed primary, secondary and treasurer roles retained.');
+    await linked.locator('#menuBtn').click();
+    await linked.getByRole('button', { name: 'Mis alumnos', exact: true }).click();
+    await expect(linked).toHaveURL(/\/alumnos\.html\?elegir=1$/);
+    await expect(linked.getByRole('link', {name: 'Volver a la directiva'})).toBeVisible();
+    await linked.getByRole('link', {name: 'Volver a la directiva'}).click();
+    await expect(linked).toHaveURL(/\/tesorero\.html/);
+    await linked.locator('#menuBtn').click();
+    await linked.getByRole('button', { name: 'Mis alumnos', exact: true }).click();
+    await linked.locator('a[href="/apoderado.html?alumno=' + id(35) + '"]').click();
+    await dashboard(linked, 35, '1.900');
+    console.log(engine.name() + ': mixed primary, secondary and treasurer roles retained; bidirectional navigation passed.');
 
     const traditional = await browser.newPage();
     await traditional.goto(app + '/login.html');
