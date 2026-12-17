@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir ../supabase/staged/guardian_revocation_mail.sql
+\ir ../supabase/migrations/20261217150324_guardian_revocation_mail.sql
 begin;
 select set_config('mx.mail_ledger',(select jsonb_agg(to_jsonb(p) order by id)::text from pagos p),true);
 select test_assert((select count(*)=0 from private.mx_guardian_revocation_mail), 'no old revocations queued');
