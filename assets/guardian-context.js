@@ -22,12 +22,21 @@
     const [students, user] = await Promise.all([list(), api().getCurrentUser()]);
     const student = students.find(item => item.member_id === id);
     if (!student || !student.course_key) throw new Error('El acceso al alumno ya no está disponible.');
-    const members = await api().request('miembros_curso?usuario_id=eq.' + encodeURIComponent(user.id) +
-      '&estado=eq.aprobado&select=rol');
+    const [members, accountRows] = await Promise.all([
+      api().request('miembros_curso?usuario_id=eq.' + encodeURIComponent(user.id) +
+        '&estado=eq.aprobado&select=rol', { cache: 'no-store' }),
+      api().request('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=id,nombre', {
+        cache: 'no-store'
+      }).catch(() => [])
+    ]);
     const roles = [...new Set(['apoderado', ...members.map(row => row.rol)])];
     const courseKey = student.course_key;
     const profileId = 'sb_' + id;
-    const name = user.email;
+    // Name is display-only. Authorization remains based on the verified user and membership.
+    const account = Array.isArray(accountRows) ? accountRows.find(row => row.id === user.id) : null;
+    const name = [account?.nombre, user.user_metadata?.full_name, user.user_metadata?.nombre,
+      user.user_metadata?.name].map(value => typeof value === 'string' ? value.trim() : '')
+      .find(value => value && !value.includes('@')) || 'Apoderado';
     const course = { courseKey, schoolName: student.school_name, level: student.level, letter: student.letter,
       year: student.school_year, name: student.course_name, curso_id: student.course_id };
     const apoderado = { email: user.email, name, alumno: student.student_name };
@@ -45,10 +54,11 @@
     localStorage.setItem('cursapp_active_profile_v1', profileId);
     localStorage.setItem('cursapp_active_course_v1', courseKey);
     localStorage.setItem('cursapp_active_role_v1', 'apoderado');
-    write(sessionKey, { userId: user.id, email: user.email, roles, role: 'apoderado', currentRole: 'apoderado',
+    write(sessionKey, { userId: user.id, email: user.email, name, roles, role: 'apoderado', currentRole: 'apoderado',
       activeRole: 'apoderado', courseKey, profileId, activeProfile: profileId, activeMiembro: id,
       alumnoActivo: enrollment, dashboardMember: id });
     active = { ...student, user, roles, profile };
+    document.body.classList.add('guardian-context-dashboard');
     document.body.classList.toggle('guardian-linked-dashboard', !student.is_primary);
     return active;
   }
