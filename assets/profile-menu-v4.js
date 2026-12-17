@@ -71,6 +71,27 @@ var BTN='width:100%!important;min-height:43px!important;border:0!important;backg
 function button(attrs,icon,label,extra){return '<button type="button" '+attrs+' style="'+BTN+(extra||'')+'"><span style="flex:0 0 23px;width:23px;text-align:center;font-size:16px">'+icon+'</span><span style="min-width:0;flex:1;white-space:normal">'+label+'</span><span aria-hidden="true" style="flex:0 0 auto;color:#94a3b8;font-size:15px">›</span></button>'}
 function section(title){return '<div style="padding:10px 10px 5px;color:#94a3b8;font-size:9px;font-weight:950;text-transform:uppercase;letter-spacing:.08em">'+title+'</div>'}
 function divider(){return '<div style="height:1px;background:#eef2f7;margin:5px 6px"></div>'}
+async function authorizedAccountLinks(r,root){
+ var slot=root.querySelector('[data-mx-account-links]');
+ var api=window.CURSAPP_SUPABASE;
+ if(!slot||!api)return;
+ try{
+   var user=await api.getCurrentUser();
+   if(!user?.id||!root.isConnected)return;
+   var result=await Promise.allSettled([
+     api.request('rpc/mx_guardian_dashboard_students',{method:'POST',cache:'no-store',body:'{}'}),
+     api.request('miembros_curso?usuario_id=eq.'+encodeURIComponent(user.id)+'&estado=eq.aprobado&select=rol',{cache:'no-store'})
+   ]);
+   if(!root.isConnected)return;
+   var students=result[0].status==='fulfilled'&&Array.isArray(result[0].value)?result[0].value:[];
+   var memberships=result[1].status==='fulfilled'&&Array.isArray(result[1].value)?result[1].value:[];
+   var roles=new Set(memberships.map(row=>row.rol).filter(v=>v==='presidente'||v==='tesorero'));
+   var links='';
+   if(r!=='apoderado'&&students.length)links+=button('data-href="/alumnos.html?elegir=1"','👥','Mis alumnos');
+   if((r==='apoderado'&&roles.size)||(r!=='apoderado'&&roles.size>1))links+=button('data-href="/login.html?roles=1"','↔','Cambiar rol');
+   slot.innerHTML=links;
+ }catch(_){/* Keep the rest of the account menu available if a session is unavailable. */}
+}
 function open(){
  close();
  var r=role(),root=document.createElement('div');
@@ -90,7 +111,8 @@ function open(){
  html+=section('Cuenta');
  if(r==='presidente')html+=button('data-href="/gestionar-vinculos.html"','👥','Apoderados vinculados');
  if(r==='apoderado')html+=button('data-href="/alumnos.html?elegir=1"','👥','Mis alumnos');
- if(r==='apoderado' && window.MX_GUARDIAN_CONTEXT?.active()?.roles.some(role=>['presidente','tesorero'].includes(role)))html+=button('data-href="/login.html?roles=1"','↔','Cambiar rol');
+ // The student and role options are loaded from the authenticated account, not from a cached course.
+ html+='<div data-mx-account-links></div>';
  html+=button('data-href="/perfil.html"','👤','Mi perfil');
  html+=button('data-action="notifications"','🔔','Notificaciones');
  html+=button('data-action="preferences"','⚙️','Preferencias');
@@ -104,6 +126,7 @@ function open(){
  sheet.innerHTML=html;
  root.appendChild(sheet);
  document.body.appendChild(root);
+ authorizedAccountLinks(r,root);
  document.getElementById('menuBtn')?.setAttribute('aria-expanded','true');
  root.addEventListener('click',function(e){
    if(e.target===root){close();return}
