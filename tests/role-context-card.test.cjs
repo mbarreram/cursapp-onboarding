@@ -21,7 +21,7 @@ test('names are normalized only for display; ambiguous unstructured order is kep
 });
 test('three schools and role contexts use only the active student',()=>{
   for (const student of students) {
-    const html = card.guardianCard(student,{student:'Wrong name',school:'Wrong school',course:'Wrong course'});
+    const html = card.guardianCard({...student,canSwitchStudent:true},{student:'Wrong name',school:'Wrong school',course:'Wrong course'});
     assert.ok(html.includes(card.studentName(student)));
     assert.ok(html.includes(card.schoolName(student.school_name)));
     assert.ok(html.includes(card.courseName(student)));
@@ -46,7 +46,17 @@ test('HTML is escaped and card never embeds financial information or modifying a
   const html=card.guardianCard({...students[0],student_name:'<img src=x onerror=alert(1)>',school_name:'<&>'});
   assert.doesNotMatch(html,/<img|<script|onclick=|<form/i);
   assert.match(html,/&lt;/);
-  assert.match(html,/Cambiar alumno/);
+  assert.doesNotMatch(html,/Cambiar alumno/);
+});
+test('only a verified alternative student enables the switch in principal and linked cards',()=>{
+  for (const is_primary of [true,false]) {
+    const active={...students[0],is_primary};
+    assert.doesNotMatch(card.guardianCard(active),/Cambiar alumno|mxRoleContextChange/);
+    assert.doesNotMatch(card.guardianCard({...active,canSwitchStudent:false}),/Cambiar alumno/);
+    assert.match(card.guardianCard({...active,canSwitchStudent:true}),/Cambiar alumno/);
+  }
+  assert.doesNotMatch(card.guardianCard(null,{student:'Unverified'}),/Cambiar alumno/);
+  assert.doesNotMatch(card.directivaCard({student:'Unverified'}),/Cambiar alumno/);
 });
 test('directiva asynchronous context is based on authenticated profile and exact authorized course',async()=>{
   const listeners = {};

@@ -19,7 +19,7 @@ const root = path.resolve(__dirname,'..');
         document.querySelector('.apoV2Page').innerHTML=window.MX_ROLE_CONTEXT_CARD.guardianCard({
           student_name:'María Fernanda de la Cruz y Salinas',
           school_name:'COLEGIO ALICANTE DEL VALLE INTERNACIONAL DE PRUEBA',
-          level:'7°',letter:'D',school_year:2026,is_primary:false
+          level:'7°',letter:'D',school_year:2026,is_primary:false,canSwitchStudent:true
         });
       });
       const card=page.locator('.mxRoleContextCard');
@@ -29,6 +29,21 @@ const root = path.resolve(__dirname,'..');
       assert.equal(await page.getByRole('link',{name:'Cambiar alumno'}).getAttribute('href'),'/alumnos.html?elegir=1');
       assert.equal(await card.evaluate(el=>el.scrollWidth<=el.clientWidth &&
         [...el.querySelectorAll('strong')].every(value=>value.scrollWidth<=value.clientWidth && getComputedStyle(value).whiteSpace==='normal')),true,'Card overflow: '+width);
+      // The selector disappears when the last alternative is revoked and comes back
+      // if a new authorized alternative becomes available.
+      await page.evaluate(()=>window.MX_ROLE_CONTEXT_CARD.refreshGuardianChange({canSwitchStudent:false}));
+      assert.equal(await page.getByRole('link',{name:'Cambiar alumno'}).count(),0);
+      assert.equal(await card.isVisible(),true);
+      await page.evaluate(()=>window.MX_ROLE_CONTEXT_CARD.refreshGuardianChange({canSwitchStudent:true}));
+      assert.equal(await page.getByRole('link',{name:'Cambiar alumno'}).count(),1);
+      await page.evaluate(()=>window.MX_ROLE_CONTEXT_CARD.refreshGuardianChange({canSwitchStudent:true}));
+      assert.equal(await page.getByRole('link',{name:'Cambiar alumno'}).count(),1);
+      await page.evaluate(()=>{
+        document.querySelector('.apoV2Page').innerHTML=window.MX_ROLE_CONTEXT_CARD.guardianCard({
+          student_name:'Ana Prueba',school_name:'Colegio Prueba',level:'7°',letter:'D',school_year:2026,is_primary:true,canSwitchStudent:false
+        });
+      });
+      assert.equal(await page.getByRole('link',{name:'Cambiar alumno'}).count(),0);
       await page.locator('[data-tab=home]').evaluate(el=>el.classList.remove('active'));
       assert.equal(await page.locator('.apoHeaderCourse').isVisible(),true);
       console.log('Chrome '+width+' px: card, long names and compact header OK');

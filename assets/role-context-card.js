@@ -44,11 +44,13 @@
     return '<div class="mxRoleContextItem"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
       icons[key] + '</svg><span>' + label + '</span><strong data-mx-context-' + key + '>' + esc(value || '—') + '</strong></div>';
   }
+  const guardianChangeLink = '<a class="mxRoleContextChange" href="/alumnos.html?elegir=1">Cambiar alumno <span aria-hidden="true">⌄</span></a>';
   function card(context = {}) {
     const directivaAttrs = context.directiva ? ' data-mx-directiva="1" data-course-key="' + esc(context.courseKey) +
       '" data-course-id="' + esc(context.courseId) + '"' : '';
-    const action = context.change ? '<a class="mxRoleContextChange" href="/alumnos.html?elegir=1">Cambiar alumno <span aria-hidden="true">⌄</span></a>' : '';
-    return '<section class="mxRoleContextCard" aria-label="Datos del alumno y curso"' + directivaAttrs + '>' +
+    const action = context.change ? guardianChangeLink : '';
+    const guardianAttrs = context.guardian ? ' data-mx-guardian="1"' : '';
+    return '<section class="mxRoleContextCard" aria-label="Datos del alumno y curso"' + directivaAttrs + guardianAttrs + '>' +
       '<div class="mxRoleContextGrid">' + column('student','Alumno/a',context.student) +
       column('school','Colegio',context.school) + column('course','Curso',context.course) +
       '</div>' + action + '</section>';
@@ -58,7 +60,16 @@
       student: studentName(active || fallback.student),
       school: schoolName(active?.school_name || fallback.school),
       course: active ? courseName(active) || fallback.course : fallback.course,
-      change: true
+      guardian: true,
+      change: active?.canSwitchStudent === true
+    });
+  }
+  function refreshGuardianChange(active) {
+    root.document.querySelectorAll('.mxRoleContextCard[data-mx-guardian]').forEach(el => {
+      const link = el.querySelector('.mxRoleContextChange');
+      if (active?.canSwitchStudent === true) {
+        if (!link) el.insertAdjacentHTML('beforeend', guardianChangeLink);
+      } else if (link) link.remove();
     });
   }
   function ownStudents(students, courseKey, courseId) {
@@ -138,7 +149,7 @@
         year: course.year || course.anio, name: course.courseLabel || course.nombre || course.name || (same ? session.courseLabel || session.curso : '') })
     });
   }
-  const api = Object.freeze({personName, studentName, schoolName, courseName, guardianCard, directivaCard, directivaName, currentDirectivaCard, ownStudentLabel});
+  const api = Object.freeze({personName, studentName, schoolName, courseName, guardianCard, refreshGuardianChange, directivaCard, directivaName, currentDirectivaCard, ownStudentLabel});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MX_ROLE_CONTEXT_CARD = api;
   if (root.document && /\/(?:presidente|tesorero)(?:\.html)?\/?$/.test(root.location.pathname)) {

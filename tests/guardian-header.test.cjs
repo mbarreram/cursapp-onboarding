@@ -6,19 +6,22 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname,'../assets/guardian-context.js'),'utf8');
 
 async function open({ isPrimary = true, accountRows = [{id:'adult',nombre:'Nombre Registrado'}],
-  metadata = {full_name:'Nombre Google'}, nameFailure = false, studentsAllowed = true } = {}) {
+  metadata = {full_name:'Nombre Google'}, nameFailure = false, studentsAllowed = true, otherStudents = [] } = {}) {
   const storage = new Map();
   const classes = new Set();
   const student = {member_id:'student',course_key:'course-key',course_id:'course-id',
     student_name:'Alumno Sintético',school_name:'Colegio Prueba',course_name:'7°D 2026',
     level:'7°',letter:'D',school_year:2026,is_primary:isPrimary};
+  let studentRows=studentsAllowed?[student,...otherStudents]:[];
   const requests = [];
+  const listeners = {};
+  const refreshes = [];
   let redirect;
   const location = {pathname:'/apoderado.html',search:'?alumno=student',replace: value => {redirect=value}};
   const api = {getCurrentUser: async () => ({id:'adult',email:'synthetic@example.test',user_metadata:metadata}),
     async request(resource,options) {
       requests.push({resource,options});
-      if(resource==='rpc/mx_guardian_dashboard_students') return studentsAllowed?[student]:[];
+      if(resource==='rpc/mx_guardian_dashboard_students') return studentRows;
       if(resource.startsWith('miembros_curso?')) return [{rol:'tesorero'}];
       if(resource==='usuarios?id=eq.adult&select=id,nombre') {
         if(nameFailure) throw Error('Unavailable');
@@ -27,14 +30,20 @@ async function open({ isPrimary = true, accountRows = [{id:'adult',nombre:'Nombr
       throw Error('unknown resource '+resource);
     }
   };
-  const window = {CURSAPP_SUPABASE:api};
+  const window = {CURSAPP_SUPABASE:api,MX_ROLE_CONTEXT_CARD:{refreshGuardianChange:active=>refreshes.push(active.canSwitchStudent)}};
   const document = {body:{classList:{add: v=>classes.add(v),toggle:(v,yes)=>yes?classes.add(v):classes.delete(v)}},
-    addEventListener(){},querySelector(){return {replaceChildren(){}}}};
+    addEventListener:(event,fn)=>listeners[event]=fn,querySelector(){return {replaceChildren(){}}}};
   vm.runInNewContext(source,{window,document,location,URLSearchParams,encodeURIComponent,Promise,Set,
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
     addEventListener(){}});
   const active = await window.MX_GUARDIAN_CONTEXT.ready;
-  return {active,storage,classes,requests,redirect};
+  return {active,storage,classes,requests,redirect,refreshes,
+    async changeStudents(rows){
+      studentRows=rows;
+      listeners.visibilitychange();
+      await new Promise(setImmediate);
+      return {redirect,active:window.MX_GUARDIAN_CONTEXT.active()};
+    }};
 }
 test('primary and linked guardian use the same account-name source',async()=>{
   for(const isPrimary of [true,false]){
@@ -61,4 +70,28 @@ test('unauthorized student cannot load an account header or profile',async()=>{
   assert.equal(r.active,false);
   assert.equal(r.redirect,'/alumnos.html?elegir=1');
   assert.equal(r.requests.some(x=>x.resource.startsWith('usuarios?')),false);
+});
+
+test('one authorized student never offers a change, regardless of principal or linked role',async()=>{
+  for(const isPrimary of [true,false]){
+    const {active}=await open({isPrimary});
+    assert.equal(active.canSwitchStudent,false);
+  }
+  assert.equal((await open({otherStudents:[{member_id:'student',course_key:'course-key'}]})).active.canSwitchStudent,false);
+});
+test('alternative authorized students across schools enable change and revocation updates the current card',async()=>{
+  const other={member_id:'second',course_key:'other-school',is_primary:false};
+  const third={member_id:'third',course_key:'third-school',is_primary:true};
+  const r=await open({otherStudents:[other,third]});
+  assert.equal(r.active.canSwitchStudent,true);
+  const selected={member_id:r.active.member_id,course_key:r.active.course_key,is_primary:r.active.is_primary};
+  await r.changeStudents([selected,third]);
+  assert.equal(r.active.canSwitchStudent,true);
+  await r.changeStudents([selected]);
+  assert.equal(r.active.canSwitchStudent,false);
+  await r.changeStudents([selected,other]);
+  assert.equal(r.active.canSwitchStudent,true);
+  assert.deepEqual(r.refreshes,[true,false,true]);
+  const denied=await r.changeStudents([other]);
+  assert.equal(denied.redirect,'/alumnos.html?elegir=1');
 });
