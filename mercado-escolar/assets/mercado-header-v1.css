@@ -1,0 +1,100 @@
+/* Compact institutional header, scoped to the Marketplace's authenticated screen.
+   No changes to navigation, content cards, the public listing, or badge logic. */
+.marketApp > .marketHeader.marketHeaderCompact {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 68px;
+  padding: 10px 12px !important;
+  border-top: 3px solid #6d28d9 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  background: #fff !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .035) !important;
+}
+.marketHeaderCompact .marketHeaderBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.marketApp .marketHeaderCompact .brandIcon.mx-market-brand-icon {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  flex: 0 0 40px;
+  border-radius: 12px !important;
+  background-size: 92% !important;
+}
+.marketApp .marketHeaderCompact h1 {
+  min-width: 0;
+  font-size: clamp(16px, 4.8vw, 23px) !important;
+  font-weight: 750 !important;
+  line-height: 1.15 !important;
+  letter-spacing: -.025em !important;
+  color: #111827 !important;
+  white-space: normal;
+  overflow-wrap: normal;
+  margin: 0 !important;
+}
+.marketHeaderCompact .marketHeaderActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.marketHeaderCompact .headerIconBtn {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  width: 44px !important;
+  min-width: 44px;
+  height: 44px !important;
+  min-height: 44px;
+  padding: 0;
+  font-size: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, .04);
+  cursor: pointer;
+}
+.marketHeaderCompact .headerIconBtn:focus-visible {
+  outline: 2px solid #6d28d9;
+  outline-offset: 2px;
+}
+.marketHeaderCompact #btnMarketMenu { color: #6d28d9; }
+.marketHeaderCompact .headerIconBtn em {
+  top: -4px;
+  right: -3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 2px;
+}
+/* Preserve readable text and full touch targets even on a narrow phone. */
+@media (max-width: 360px) {
+  .marketApp > .marketHeader.marketHeaderCompact { padding: 9px 10px !important; }
+  .marketHeaderCompact .marketHeaderBrand { gap: 6px; }
+  .marketApp .marketHeaderCompact .brandIcon.mx-market-brand-icon {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    flex-basis: 34px;
+  }
+  .marketHeaderCompact .marketHeaderActions { gap: 4px; }
+}
+@media (min-width: 1024px) {
+  body.mx-desktop-active .marketApp > .marketHeader.marketHeaderCompact {
+    min-height: 76px !important;
+    padding: 12px 22px !important;
+    margin: 0 !important;
+  }
+  .marketApp .marketHeaderCompact .brandIcon.mx-market-brand-icon {
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px !important;
+    flex-basis: 46px;
+  }
+  .marketHeaderCompact .marketHeaderBrand { gap: 12px; }
+}
