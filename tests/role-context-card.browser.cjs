@@ -47,7 +47,7 @@ const root = path.resolve(__dirname,'..');
         return route.abort();
       });
       await page.goto('https://guardian-fixture.invalid/alumnos.html'+search);
-      await page.addStyleTag({path:path.join(root,'assets','styles.css')});
+      // The global stylesheet imports remote fonts; the isolated selector needs only its own CSS.
       await page.addStyleTag({path:path.join(root,'assets','guardian-links.css')});
       assert.equal(await page.locator('#guardian-title').isHidden(),true,'No heading at first paint');
       assert.match(await page.locator('#guardian-status').innerText(),/Cargando/);
