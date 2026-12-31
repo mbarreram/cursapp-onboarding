@@ -1728,7 +1728,7 @@ function setActive(tab){
       const match = Array.isArray(profiles) ? profiles.find(p=>{
         const pEmail = String(p?.apoderado?.email || p?.email || p?.user?.email || "").toLowerCase().trim();
         const pRole = String(p?.role || p?.user?.role || "").toLowerCase().trim();
-        return (!ck || String(p?.courseKey || "") === ck) && (pRole === "presidente" || p?.presidente === true || (!pRole && (!email || pEmail === email)));
+        return Boolean(email && pEmail === email) && (!ck || String(p?.courseKey || "") === ck) && (pRole === "presidente" || p?.presidente === true || !pRole);
       }) : null;
       const profileName = presUsablePersonName(
         match && match.full_name,
@@ -1743,7 +1743,7 @@ function setActive(tab){
       if(profileName) return profileName;
     }catch(e){}
 
-    const own = (enrollments || []).find(e => String(e.email || e.apoderadoEmail || "").toLowerCase().trim() === email) || (enrollments || [])[0] || {};
+    const own = (enrollments || []).find(e => email && String(e.email || e.apoderadoEmail || "").toLowerCase().trim() === email) || {};
     return presUsablePersonName(own.full_name, own.fullName, own.nombre, own.name, own.nombre_apoderado, own.apoderadoNombre);
   }
 
@@ -1793,28 +1793,23 @@ function setActive(tab){
     const c = (typeof activeCourse === "function" ? activeCourse() : null) || {};
     const session = readSession() || {};
     const enrollments = (typeof approvedApoderados === "function" ? approvedApoderados() : []) || [];
-    const ownEnrollment = enrollments.find(e => String(e.email || "").toLowerCase() === String(session.email || "").toLowerCase()) || enrollments[0] || {};
     const school = presFirstText(c.schoolName, c.school, c.colegio) || "Colegio no informado";
     const level = presFirstText(c.level, c.curso, c.course);
     const letter = presFirstText(c.letter);
     const cursoShort = (`${level}${letter ? letter : ""}`.replace(/\s+/g,"").trim()) || "Curso no informado";
     const curso = cursoShort;
-    const name = presResolvedPresidentName || presLocalPresidentName(session, c, enrollments) || "Presidente del curso";
-    const student = presFirstText(
-      session.alumno,
-      session.studentName,
-      session.nombreAlumno,
-      session.nombre_alumno,
-      ownEnrollment.alumno,
-      ownEnrollment.nombre_alumno,
-      ownEnrollment.studentName
-    ) || "N/A";
+    const rawName = presResolvedPresidentName || presLocalPresidentName(session, c, enrollments) || "Presidente del curso";
+    const name = window.MX_ROLE_CONTEXT_CARD?.directivaName(rawName) || rawName;
+    const year = presFirstText(c.year, c.anio);
+    const courseLabel = [cursoShort, year].filter(Boolean).join(" ");
     return {
       name,
       school,
       curso,
       cursoShort,
-      student,
+      courseKey: activeCourseKey(),
+      courseId: c.curso_id || c.course_id || c.id,
+      courseLabel,
       avatar: session.avatar || session.avatarUrl || session.photoURL || session.foto || "",
       apoderado: apods === 1 ? "1 familia" : `${apods} familias`
     };
@@ -1836,7 +1831,7 @@ function setActive(tab){
       textBox.innerHTML = `
         <div class="presBrandName">${esc(ctx.name)}</div>
         <div class="muted presBrandRole">Presidente</div>
-        <div class="muted presBrandCourse">${esc(ctx.school)} · ${esc(ctx.cursoShort)}</div>
+        <div class="muted presBrandCourse">${esc(window.MX_ROLE_CONTEXT_CARD?.schoolName(ctx.school) || ctx.school)} · ${esc(ctx.courseLabel || ctx.cursoShort)}</div>
       `;
     }
   }
@@ -2118,25 +2113,10 @@ function renderHome(){
     const homeAvatar = visualContext.avatar
       ? `<img src="${esc(visualContext.avatar)}" alt="">`
       : esc((visualContext.name || "U").slice(0,1).toUpperCase());
-    const summaryTable = `
-      <section class="presInfoTable" aria-label="Datos principales del curso">
-        <article>
-          ${presSvgIcon("users","presInfoIcon presInfoPeople")}
-          <small>Alumno/a</small>
-          <strong>${esc(visualContext.student)}</strong>
-        </article>
-        <article>
-          ${presSvgIcon("school","presInfoIcon presInfoSchool")}
-          <small>Colegio</small>
-          <strong>${esc(visualContext.school)}</strong>
-        </article>
-        <article>
-          ${presSvgIcon("fileText","presInfoIcon presInfoCourse")}
-          <small>Curso</small>
-          <strong>${esc(visualContext.cursoShort)}</strong>
-        </article>
-      </section>
-    `;
+    const summaryTable = window.MX_ROLE_CONTEXT_CARD?.directivaCard({
+      courseKey: visualContext.courseKey, courseId: visualContext.courseId,
+      school: visualContext.school, course: visualContext.courseLabel
+    }) || "";
 
     app.innerHTML = `
       <div class="presMockPage">

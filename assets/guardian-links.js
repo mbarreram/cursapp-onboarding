@@ -76,8 +76,13 @@
     return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString('es-CL');
   }
 
+  const display = window.MX_ROLE_CONTEXT_CARD;
+  const studentName = student => display?.studentName(student) || student.student_name || 'Alumno';
+  const courseParts = student => [...new Set([display?.schoolName(student.school_name) || student.school_name,
+    display?.courseName(student) || student.course_name].filter(Boolean))];
+  const personName = name => display?.personName(name) || name;
   function studentLabel(student) {
-    return [...new Set([student.student_name, student.school_name, student.course_name].filter(Boolean))].join(' · ');
+    return [studentName(student), ...courseParts(student)].join(' · ');
   }
 
   function title(text) {
@@ -168,7 +173,7 @@
     };
     primary.append(node('h2', 'Apoderado principal', { id: 'guardian-primary-title' }),
       node('p', primaryStates[student.primary_state]));
-    if (student.primary_name) primary.append(node('strong', student.primary_name));
+    if (student.primary_name) primary.append(node('strong', personName(student.primary_name)));
     if (student.primary_email) primary.append(node('p', student.primary_email, { class: 'guardian-meta' }));
     if (student.primary_state !== 'associated' && !invitationState(student, 'primary', primary) && student.can_invite_primary) {
       primary.append(inviteForm(student, 'primary', 'apoderado principal'));
@@ -177,7 +182,7 @@
     secondary.append(node('h2', 'Segundo apoderado', { id: 'guardian-secondary-title' }));
     if (student.link_id) {
       secondary.append(node('p', 'Vínculo activo'));
-      if (student.linked_name || student.linked_email) secondary.append(node('strong', student.linked_name || student.linked_email));
+      if (student.linked_name || student.linked_email) secondary.append(node('strong', student.linked_name ? personName(student.linked_name) : student.linked_email));
       if (student.linked_name && student.linked_email) secondary.append(node('p', student.linked_email, { class: 'guardian-meta' }));
       secondary.append(button('Revocar vínculo', async () => {
         if (!window.confirm('¿Revocar el acceso del segundo apoderado de este alumno?')) return;
@@ -207,8 +212,8 @@
     if (students.some(student => student.member_id === initial)) select.value = initial;
     function showSelection() {
       const student = students.find(item => item.member_id === select.value);
-      details.replaceChildren(node('strong', student.student_name || 'Alumno'),
-        ...[...new Set([student.school_name, student.course_name].filter(Boolean))].map(text => node('span', text)));
+      details.replaceChildren(node('strong', studentName(student)),
+        ...courseParts(student).map(text => node('span', text)));
       return student;
     }
     showSelection();
@@ -245,11 +250,11 @@
     for (const student of students) {
       const card = node('article', null, { class: 'card guardian-student-card' });
       card.append(node('span', student.is_primary ? 'Apoderado principal' : 'Segundo apoderado',
-        { class: 'guardian-student-role' }), node('h2', student.student_name),
-        node('p', [...new Set([student.school_name, student.course_name].filter(Boolean))].join(' · '), { class: 'muted' }),
+        { class: 'guardian-student-role' }), node('h2', studentName(student)),
+        node('p', courseParts(student).join(' · '), { class: 'muted' }),
         node('a', 'Abrir panel', { class: 'btn primary',
           href: '/apoderado.html?alumno=' + encodeURIComponent(student.member_id),
-          'aria-label': 'Abrir panel de ' + student.student_name }));
+          'aria-label': 'Abrir panel de ' + studentName(student) }));
       grid.append(card);
     }
     main.replaceChildren(grid);

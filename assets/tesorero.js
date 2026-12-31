@@ -142,6 +142,7 @@ document.addEventListener('DOMContentLoaded',()=>{try{window.CURSAPP_LOADING.sho
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -1837,6 +1838,7 @@ document.addEventListener('DOMContentLoaded',()=>{try{window.CURSAPP_LOADING.sho
       const profiles = JSON.parse(localStorage.getItem("cursapp_profiles_v1") || "[]");
       const treasurer = (Array.isArray(profiles)?profiles:[]).find(p=>
         String(p?.role||"").toLowerCase()==="tesorero" &&
+        ((s.userId && String(p?.userId || p?.user?.id || "") === String(s.userId)) || (s.email && String(p?.email || p?.user?.email || p?.directiva?.email || "").toLowerCase() === String(s.email).toLowerCase())) &&
         (!activeKey || String(p?.courseKey||"")===activeKey) &&
         ["approved","aprobado","activo","activa"].includes(String(p?.status||"approved").toLowerCase())
       );
@@ -1858,7 +1860,7 @@ document.addEventListener('DOMContentLoaded',()=>{try{window.CURSAPP_LOADING.sho
       const role = document.querySelector('.tesHeaderRole');
       const course = document.querySelector('.tesHeaderCourse');
       const badge = document.getElementById('tesHeaderBadge');
-      if(name) name.textContent = treasurerDisplayName();
+      if(name) name.textContent = window.MX_ROLE_CONTEXT_CARD?.directivaName(treasurerDisplayName()) || treasurerDisplayName();
       if(role) role.textContent = 'Tesorero';
       if(course) course.textContent = courseLabelForHeader();
       if(badge){
@@ -2661,6 +2663,7 @@ __bootTesoreroSupabaseFirst();
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -2814,6 +2817,7 @@ __bootTesoreroSupabaseFirst();
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -3119,6 +3123,7 @@ __bootTesoreroSupabaseFirst();
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -3391,6 +3396,7 @@ __bootTesoreroSupabaseFirst();
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -3635,6 +3641,7 @@ __bootTesoreroSupabaseFirst();
     const recentRenditions = (expensesAll()||[]).slice().sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||''))).slice(0,8).map(e=>{ const d=new Date(e.date||e.createdAt||''); const ok=!Number.isNaN(d.getTime()); return `<article class="tesRenditionChip"><b>${ok?d.toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}).replace('.',''):'Sin fecha'}</b><strong>${clp(e.amount||0)}</strong><em>${esc(e.status||'Aprobada')}</em></article>`; }).join('') || `<article class="tesRenditionChip is-empty"><b>—</b><span>Sin fecha</span><strong>$0</strong><em>Sin rendiciones</em></article>`;
 
     app.innerHTML = `<div class="tesV57Page tesV68Page">
+      ${window.MX_ROLE_CONTEXT_CARD?.currentDirectivaCard(activeCourseKey()) || ""}
       <section class="tesCashCard"><div class="tesCardHead"><div><h1>Estado general del curso <span>ⓘ</span></h1><p>↻ Actualizado: Hoy ${updated}</p></div><b>Cuadrado OK ✓</b></div>
         <div class="tesCashGrid"><button onclick="go('informes')"><span class="tesIcon green">▰</span><small>Saldo disponible registrado</small><strong>${clp(saldo)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon blue">↑</span><small>Recaudado este mes</small><strong>${clp(collectedThisMonth)}</strong><em>›</em></button><button onclick="go('conciliacion')"><span class="tesIcon amber">◷</span><small>Pendiente conciliación</small><strong>${clp(tesStrictPendingConciliationAmount())}</strong><em>›</em></button><button onclick="go('rendiciones')"><span class="tesIcon violet">▦</span><small>Gastos registrados</small><strong>${clp(spent)}</strong><em>›</em></button></div>
         <button class="tesWideAction" type="button" onclick="go('conciliacion')"><span class="tesConcGoodIcon">▣✓</span> Conciliar pagos pendientes <b>›</b></button></section>
@@ -3974,7 +3981,7 @@ __bootTesoreroSupabaseFirst();
       const name=s.fullName||s.displayName||s.name||s.nombre||s.guardianName||s.apoderadoName||'Tesorero';
       const course=s.courseLabel||s.course||s.curso||'Curso no informado';
       const school=s.schoolName||s.colegio||s.school||'Colegio no informado';
-      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=String(name).includes('@')?'Tesorero':name;
+      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=window.MX_ROLE_CONTEXT_CARD?.directivaName(String(name).includes('@')?'Tesorero':name) || (String(name).includes('@')?'Tesorero':name);
       const r=document.querySelector('.tesHeaderRole'); if(r) r.textContent='Tesorero';
       const c=document.querySelector('.tesHeaderCourse'); if(c) c.textContent=`${course} · ${school}`;
     }catch(_){}
@@ -4126,7 +4133,7 @@ __bootTesoreroSupabaseFirst();
       const name=String(rawName).includes('@') ? 'Tesorero' : rawName;
       const course=s.courseLabel||s.course||s.curso||'Curso no informado';
       const school=s.schoolName||s.colegio||s.school||'Colegio no informado';
-      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=name;
+      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=window.MX_ROLE_CONTEXT_CARD?.directivaName(name) || name;
       const r=document.querySelector('.tesHeaderRole'); if(r) r.textContent='Tesorero';
       const c=document.querySelector('.tesHeaderCourse'); if(c) c.textContent=`${course} · ${school}`;
     }catch(_){ }
@@ -4360,7 +4367,7 @@ __bootTesoreroSupabaseFirst();
       let wrapper={}; try{wrapper=JSON.parse(localStorage.getItem('cursapp_course_v1')||'{}')||{};}catch(_){} const official=wrapper.course||wrapper;
       const course=s.courseLabel||s.course||s.curso||[official.level,official.letter,official.year].filter(Boolean).join('')||official.nombre||'Curso no informado';
       const school=s.schoolName||s.colegio||s.school||official.schoolName||official.colegioNombre||'Colegio no informado';
-      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=name;
+      const n=document.querySelector('.tesHeaderName'); if(n) n.textContent=window.MX_ROLE_CONTEXT_CARD?.directivaName(name) || name;
       const r=document.querySelector('.tesHeaderRole'); if(r) r.textContent='Tesorero';
       const ch=document.querySelector('.tesHeaderCourse'); if(ch) ch.textContent=`${course} · ${school}`;
     }catch(_){}

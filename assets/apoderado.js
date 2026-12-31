@@ -1193,6 +1193,13 @@ function dueBadge(iso){
 
   ensureAlumnoActivo();
 
+  function renderGuardianContextCard(){
+    const ident = getActiveIdentity();
+    return window.MX_ROLE_CONTEXT_CARD?.guardianCard(window.MX_GUARDIAN_CONTEXT?.active(), {
+      student: ident.studentName, school: ident.schoolName, course: ident.courseShort
+    }) || "";
+  }
+
   function setHeader(){
     if(!whoCourseLine) return;
     const p = getActiveProfile();
@@ -1243,18 +1250,21 @@ function dueBadge(iso){
     const ident = getActiveIdentity();
     const title = document.getElementById("whoRoleTitle");
     const logo = document.querySelector("header .brand .logo");
-    const name = ident.name || ap.name || "Apoderado";
-    const studentName = ident.studentName || ap.alumno || "Alumno/a";
+    const guardian = window.MX_GUARDIAN_CONTEXT?.active();
+    const display = window.MX_ROLE_CONTEXT_CARD;
+    const rawName = guardian?.profile?.apoderado?.name || ident.name || ap.name || "Apoderado";
+    const name = display?.personName(rawName) || rawName;
+    const rawStudent = guardian?.student_name || ident.studentName || ap.alumno || "Alumno/a";
+    const studentName = display?.studentName(rawStudent) || rawStudent;
     const courseText = ident.courseShort || `${c.level || ""}${c.letter || ""} ${c.year || ""}`.trim() || "Curso actual";
     const schoolText = ident.schoolName || c.schoolName || c.colegio || c.school || "Colegio";
     if(title) title.textContent = name;
-    const guardian = window.MX_GUARDIAN_CONTEXT?.active();
     const initials = String(name).trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0] || "").join("").toLocaleUpperCase("es-CL") || "A";
     if(logo) logo.textContent = initials;
     const roleLabel = guardian ? (guardian.is_primary ? "Apoderado principal" : "Apoderado vinculado") : "Apoderado";
     whoCourseLine.innerHTML = `
-      <div class="apoHeaderRole">${esc(guardian?.student_name || studentName || "Alumno/a")} · <span class="apoHeaderGuardianRole">${esc(roleLabel)}</span></div>
-      <div class="apoHeaderCourse"><b>${esc(courseText)}</b> · ${esc(schoolText)}</div>
+      <div class="apoHeaderRole">${esc(roleLabel)}</div>
+      <div class="apoHeaderCourse">${esc(studentName)} · <b>${esc(display?.courseName(guardian || {}) || courseText)}</b> · ${esc(display?.schoolName(guardian?.school_name || schoolText) || schoolText)}</div>
     `;
     try{ keepApoV45BellAlive(); }catch(e){}
     try{ installApoV47FloatingMessages(); }catch(e){}
@@ -2555,7 +2565,7 @@ function renderHome(){
     const r = latestReport();
 
     app.innerHTML = `
-      <div class="cpHomeV5 apoderado-home">${cpV5NextDues()}
+      <div class="cpHomeV5 apoderado-home">${renderGuardianContextCard()}${cpV5NextDues()}
 
       <!-- 1) Próxima cuota -->
       <div class="card" id="cardNextDue" style="border:1px solid rgba(91,92,226,.25);background:rgba(91,92,226,.06);">
@@ -3552,6 +3562,7 @@ window.payNow = async function(id){
 
     app.innerHTML = `
       <div class="apoV2Page apoderado-home">
+        ${renderGuardianContextCard()}
         <section class="apoV2DueCarousel next-payment-card" aria-label="Próximas cuotas">
           <div class="apoV2DueTrack">${dueSlides}</div>
           ${dueDots}

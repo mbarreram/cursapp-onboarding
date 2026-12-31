@@ -57,4 +57,16 @@ jobs:
         with:
           node-version: '22'
       - name: Validate account header and mail worker with synthetic data
-        run: node --experimental-strip-types --test tests/guardian-header.test.cjs tests/guardian-revocation-mail.test.cjs
+        run: node --experimental-strip-types --test tests/guardian-header.test.cjs tests/guardian-revocation-mail.test.cjs tests/role-context-card.test.cjs
+
+  responsive-context-card:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
+      - name: Check compact header and responsive card in Chrome
+        run: node tests/role-context-card.browser.cjs
