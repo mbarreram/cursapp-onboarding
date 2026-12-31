@@ -4,6 +4,7 @@
   const api = window.CURSAPP_SUPABASE;
   const main = document.querySelector('#guardian-main');
   const status = document.querySelector('#guardian-status');
+  const heading = document.querySelector('#guardian-title');
   const signout = document.querySelector('#guardian-signout');
   const managing = document.body.dataset.guardianPage === 'manage';
   const authHeaders = { apikey: api.publishableKey, 'Content-Type': 'application/json' };
@@ -37,10 +38,30 @@
 
   function message(text, error = false) {
     status.textContent = text;
+    status.hidden = !text;
     status.classList.toggle('guardian-error', error);
+    status.classList.toggle('guardian-loading', !error && text === 'Cargando…');
+  }
+
+  function beginLoading() {
+    if (heading) {
+      heading.hidden = true;
+      document.title = 'Cargando… · MiCursoX';
+    }
+    if (signout) signout.hidden = true;
+    main.replaceChildren();
+    main.setAttribute('aria-busy', 'true');
+    message('Cargando…');
+  }
+
+  function completeLoading(error = false) {
+    main.setAttribute('aria-busy', 'false');
+    if (signout) signout.hidden = !user;
+    if (!error) message('');
   }
 
   function errorMessage(error) {
+    completeLoading(true);
     const trusted = ['22023', '23505', '42501'].includes(error.data?.code);
     message(trusted ? error.message : 'No pudimos completar la solicitud. Intenta nuevamente.', true);
   }
@@ -86,7 +107,10 @@
   }
 
   function title(text) {
-    document.querySelector('#guardian-title').textContent = text;
+    if (heading) {
+      heading.textContent = text;
+      heading.hidden = false;
+    }
     document.title = text + ' · MiCursoX';
   }
 
@@ -100,6 +124,7 @@
     if (!data) {
       main.replaceChildren(node('p', 'Esta invitación ya no está disponible. Solicita una nueva a la directiva.',
         { class: 'card' }));
+      completeLoading();
       return;
     }
     const options = {
@@ -117,10 +142,12 @@
         invitation.clear(current);
         token = null;
         history.replaceState(null, '', location.pathname);
+        beginLoading();
         window.MX_GUARDIAN_CONTEXT.open(member);
       }
     };
     invitationForm.render(main, data, options);
+    completeLoading();
   }
 
   function invitationState(student, kind, body) {
@@ -233,17 +260,19 @@
     manageStudent(students.find(student => student.member_id === select.value), panel);
   }
 
-  async function studentsPage() {
-    title('Mis alumnos');
+  async function studentsPage(authNumber) {
     const number = ++requestNumber;
     const students = await window.MX_GUARDIAN_CONTEXT.list();
-    if (number !== requestNumber) return;
-    if (!students.length) {
-      main.replaceChildren(node('p', 'Aún no tienes alumnos asociados.', { class: 'card' }));
+    if (number !== requestNumber || authNumber !== authRequestNumber) return;
+    if (students.length === 1 && !new URLSearchParams(location.search).has('elegir')) {
+      // Keep the initial loading state until the dashboard navigation completes.
+      window.MX_GUARDIAN_CONTEXT.open(students[0].member_id);
       return;
     }
-    if (students.length === 1 && !new URLSearchParams(location.search).has('elegir')) {
-      window.MX_GUARDIAN_CONTEXT.open(students[0].member_id);
+    title('Mis alumnos');
+    if (!students.length) {
+      main.replaceChildren(node('p', 'Aún no tienes alumnos asociados.', { class: 'card' }));
+      completeLoading();
       return;
     }
     const grid = node('div', null, { class: 'guardian-student-grid' });
@@ -258,11 +287,13 @@
       grid.append(card);
     }
     main.replaceChildren(grid);
+    completeLoading();
   }
 
   async function load() {
     const number = ++authRequestNumber;
-    message('Cargando…');
+    user = null;
+    beginLoading();
     let currentUser;
     try {
       currentUser = await api.getCurrentUser();
@@ -272,17 +303,22 @@
     }
     if (number !== authRequestNumber) return;
     user = currentUser;
-    message('');
-    if (signout) signout.hidden = !user;
-    if (token && !managing) {
-      await welcome(number);
-    } else if (!user) {
-      if (managing) main.replaceChildren(node('a', 'Iniciar sesión', { href: '/login.html' }));
-      else location.replace('/login.html?alumnos=1');
-    } else if (managing) {
-      await management(new URLSearchParams(location.search).get("member"));
-    } else {
-      await studentsPage();
+    try {
+      if (token && !managing) {
+        await welcome(number);
+      } else if (!user) {
+        if (managing) {
+          main.replaceChildren(node('a', 'Iniciar sesión', { href: '/login.html' }));
+          completeLoading();
+        } else location.replace('/login.html?alumnos=1');
+      } else if (managing) {
+        await management(new URLSearchParams(location.search).get("member"));
+        if (number === authRequestNumber) completeLoading();
+      } else {
+        await studentsPage(number);
+      }
+    } catch (error) {
+      if (number === authRequestNumber) errorMessage(error);
     }
   }
 

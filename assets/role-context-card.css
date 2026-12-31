@@ -20,3 +20,8 @@ body.cursapp-presidente:has(.navItem[data-tab="home"].active) .presBrandCourse,
 body.cursapp-tesorero:has(.navItem[data-tab="home"].active) .tesHeaderCourse {display:none!important;}
 @media(min-width:1024px){.mxRoleContextCard{padding:20px 24px;margin-bottom:22px;}.mxRoleContextItem strong{font-size:16px;}.mxRoleContextItem span{font-size:13px;}}
 @media(max-width:360px){.mxRoleContextCard{padding:13px 6px 8px;}.mxRoleContextItem{padding:0 5px;}.mxRoleContextItem strong{font-size:12px;}.mxRoleContextItem span{font-size:11px;}}
+
+/* Match the adjacent balance and upcoming-payment cards on the mobile guardian home. */
+body.cursapp-apoderado .apoV2Page.apoderado-home > .mxRoleContextCard {
+  width:calc(100% - 32px); max-width:398px; margin:0 auto 18px;
+}
