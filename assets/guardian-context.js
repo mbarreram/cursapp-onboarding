@@ -13,6 +13,11 @@
   });
   const list = () => rpc('dashboard_students');
   let active = null;
+  let accessCheckGeneration = 0;
+  // The RPC returns only the authenticated account's authorized active students.
+  // A duplicate membership row is not an alternative student.
+  const hasAlternativeStudent = (students, selected) => students.some(student =>
+    student.member_id && student.course_key && student.member_id !== selected.member_id);
 
   async function initialize() {
     const previous = read(sessionKey, {});
@@ -57,7 +62,7 @@
     write(sessionKey, { userId: user.id, email: user.email, name, roles, role: 'apoderado', currentRole: 'apoderado',
       activeRole: 'apoderado', courseKey, profileId, activeProfile: profileId, activeMiembro: id,
       alumnoActivo: enrollment, dashboardMember: id });
-    active = { ...student, user, roles, profile };
+    active = { ...student, user, roles, profile, canSwitchStudent: hasAlternativeStudent(students, student) };
     document.body.classList.add('guardian-context-dashboard');
     document.body.classList.toggle('guardian-linked-dashboard', !student.is_primary);
     return active;
@@ -71,12 +76,18 @@
 
   async function checkAccess() {
     if (!active) return;
+    const generation = ++accessCheckGeneration;
     try {
       const students = await list();
+      if (generation !== accessCheckGeneration) return;
       if (!students.some(student => student.member_id === active.member_id && student.is_primary === active.is_primary)) {
         leaveDashboard();
+        return;
       }
+      active.canSwitchStudent = hasAlternativeStudent(students, active);
+      window.MX_ROLE_CONTEXT_CARD?.refreshGuardianChange?.(active);
     } catch (error) {
+      if (generation !== accessCheckGeneration) return;
       if (error.status === 401 || error.status === 403) leaveDashboard();
     }
   }
