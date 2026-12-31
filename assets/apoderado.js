@@ -4121,6 +4121,15 @@ window.payNow = async function(id){
 
     const item = (icon,label,action,extra="") => `<button class="apoV42MenuItem ${extra}" type="button" data-action="${esc(action)}"><span>${icon}</span><b>${esc(label)}</b></button>`;
     const group = (title,items) => `<div class="apoV42MenuGroup"><small>${esc(title)}</small>${items}</div>`;
+    const canSwitchStudent = () => window.MX_GUARDIAN_CONTEXT?.active()?.canSwitchStudent === true;
+    const studentMenuItem = () => item("👥","Mis alumnos","alumnos");
+    const refreshStudentMenu = () => {
+      const current = menu.querySelector('[data-action="alumnos"]');
+      if(canSwitchStudent()){
+        if(!current) menu.querySelector('[data-action="perfil"]')?.insertAdjacentHTML("beforebegin",studentMenuItem());
+      } else current?.remove();
+    };
+    window.addEventListener("cursapp:guardian-students-changed",refreshStudentMenu);
 
     menu.className = "apoV42Menu";
     menu.innerHTML = `
@@ -4135,7 +4144,7 @@ window.payNow = async function(id){
         item("🛍️","Mercado Escolar","market","market")
       ].join(""))}
       ${group("Cuenta", [
-        item("👥","Mis alumnos","alumnos"),
+        (canSwitchStudent() ? studentMenuItem() : ""),
         item("👤","Mi perfil","perfil"),
         item("🔔","Notificaciones","avisos"),
         item("📄","Consentimientos","consentimientos")
@@ -4162,7 +4171,7 @@ window.payNow = async function(id){
       menu.style.display = "none";
       if(action === "home" || action === "payments" || action === "informes") return go(action);
       if(action === "market") return location.href = "/mercado-escolar/mercado-escolar.html";
-      if(action === "alumnos") return location.href = "/alumnos.html?elegir=1";
+      if(action === "alumnos") { if(canSwitchStudent()) location.href = "/alumnos.html?elegir=1"; return; }
       if(action === "perfil") return go("profile");
       if(action === "tesorero") return location.href = "/tesorero.html";
       if(action === "avisos") return (typeof openAvisosInbox === "function" ? openAvisosInbox() : null);
