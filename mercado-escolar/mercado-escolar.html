@@ -13,16 +13,19 @@
 <link rel="stylesheet" href="/assets/cursapp-platform.css?v=583">
 <link rel="stylesheet" href="/assets/micursox-components.css?v=1">
 <link rel="stylesheet" href="/assets/micursox-desktop-shell.css?v=1">
+<link rel="stylesheet" href="assets/mercado-header-v1.css?v=20261231"/>
 </head>
 <body class="market-v8">
 <main class="marketApp">
-<header class="marketHeader">
-<div class="brandIcon mx-market-brand-icon" aria-label="MiCursoX"><img src="/assets/brand/micursox-isotype.svg" alt="MiCursoX"></div>
-<div><h1>Mercado Escolar</h1><p>Comunidad registrada · compra, venta e intercambio</p></div>
-<div class="marketHeaderActions">
-<button class="headerIconBtn chatHeaderBtn" id="btnConversations" aria-label="Conversaciones">💬<em id="conversationBadge" style="display:none">0</em></button>
-<button class="headerIconBtn" id="btnMarketAlerts" aria-label="Notificaciones">🔔<em id="marketAlertsBadge" style="display:none">0</em></button>
-<button class="headerIconBtn" id="btnMarketMenu" aria-label="Menú Mercado">☰</button>
+<header class="marketHeader marketHeaderCompact">
+<div class="marketHeaderBrand">
+<div class="brandIcon mx-market-brand-icon" aria-hidden="true"><img src="/assets/brand/micursox-isotype.svg" alt=""></div>
+<h1>Mercado Escolar</h1>
+</div>
+<div class="marketHeaderActions" role="group" aria-label="Accesos de Mercado Escolar">
+<button type="button" class="headerIconBtn chatHeaderBtn" id="btnConversations" aria-label="Conversaciones">💬<em id="conversationBadge" style="display:none">0</em></button>
+<button type="button" class="headerIconBtn" id="btnMarketAlerts" aria-label="Notificaciones">🔔<em id="marketAlertsBadge" style="display:none">0</em></button>
+<button type="button" class="headerIconBtn" id="btnMarketMenu" aria-label="Menú Mercado">☰</button>
 </div>
 </header>
 <section id="view-inicio" class="view active">

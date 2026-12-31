@@ -1,0 +1,33 @@
+name: Mercado Escolar · Cabecera
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mercado-escolar/**'
+      - 'assets/micursox-components.css'
+      - 'assets/micursox-desktop-shell.css'
+      - 'assets/cursapp-platform.css'
+      - 'tests/market-header.browser.cjs'
+      - '.github/workflows/mercado-header.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  responsive-market-header:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
+      - name: Check responsive header and original controls
+        run: node tests/market-header.browser.cjs
+      - name: Upload preview screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercado-header-preview
+          path: /tmp/market-header-preview/*.png
+          if-no-files-found: ignore
