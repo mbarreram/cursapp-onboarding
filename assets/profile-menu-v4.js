@@ -71,6 +71,18 @@ var BTN='width:100%!important;min-height:43px!important;border:0!important;backg
 function button(attrs,icon,label,extra){return '<button type="button" '+attrs+' style="'+BTN+(extra||'')+'"><span style="flex:0 0 23px;width:23px;text-align:center;font-size:16px">'+icon+'</span><span style="min-width:0;flex:1;white-space:normal">'+label+'</span><span aria-hidden="true" style="flex:0 0 auto;color:#94a3b8;font-size:15px">›</span></button>'}
 function section(title){return '<div style="padding:10px 10px 5px;color:#94a3b8;font-size:9px;font-weight:950;text-transform:uppercase;letter-spacing:.08em">'+title+'</div>'}
 function divider(){return '<div style="height:1px;background:#eef2f7;margin:5px 6px"></div>'}
+function canSwitchStudent(){return window.MX_GUARDIAN_CONTEXT?.active()?.canSwitchStudent===true}
+var studentMenuHref='/alumnos.html?elegir=1';
+function studentMenuButton(){return button('data-href="'+studentMenuHref+'"','👥','Mis alumnos')}
+function refreshStudentMenu(){
+ var root=document.getElementById('mxUnifiedRoleMenuV4');
+ if(!root||role()!=='apoderado')return;
+ var current=root.querySelector('[data-href="'+studentMenuHref+'"]');
+ if(canSwitchStudent()){
+   if(!current)root.querySelector('[data-href="/perfil.html"]')?.insertAdjacentHTML('beforebegin',studentMenuButton());
+ }else current?.remove();
+}
+window.addEventListener('cursapp:guardian-students-changed',refreshStudentMenu);
 function open(){
  close();
  var r=role(),root=document.createElement('div');
@@ -89,7 +101,7 @@ function open(){
  html+=divider();
  html+=section('Cuenta');
  if(r==='presidente')html+=button('data-href="/gestionar-vinculos.html"','👥','Apoderados vinculados');
- if(r==='apoderado')html+=button('data-href="/alumnos.html?elegir=1"','👥','Mis alumnos');
+ if(r==='apoderado'&&canSwitchStudent())html+=studentMenuButton();
  if(r==='apoderado' && window.MX_GUARDIAN_CONTEXT?.active()?.roles.some(role=>['presidente','tesorero'].includes(role)))html+=button('data-href="/login.html?roles=1"','↔','Cambiar rol');
  html+=button('data-href="/perfil.html"','👤','Mi perfil');
  html+=button('data-action="notifications"','🔔','Notificaciones');
@@ -108,7 +120,7 @@ function open(){
  root.addEventListener('click',function(e){
    if(e.target===root){close();return}
    var b=e.target.closest('button');if(!b)return;
-   var href=b.dataset.href;if(href){close();route(href);return}
+   var href=b.dataset.href;if(href){close();if(href===studentMenuHref&&r==='apoderado'&&!canSwitchStudent())return;route(href);return}
    var a=b.dataset.action;close();
    if(a==='pizarron'){requestAnimationFrame(openPizarron);return}
    if(a==='notifications'){requestAnimationFrame(openNotifications);return}

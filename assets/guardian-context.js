@@ -84,8 +84,11 @@
         leaveDashboard();
         return;
       }
-      active.canSwitchStudent = hasAlternativeStudent(students, active);
+      const canSwitchStudent = hasAlternativeStudent(students, active);
+      const changed = active.canSwitchStudent !== canSwitchStudent;
+      active.canSwitchStudent = canSwitchStudent;
       window.MX_ROLE_CONTEXT_CARD?.refreshGuardianChange?.(active);
+      if (changed) window.dispatchEvent(new Event('cursapp:guardian-students-changed'));
     } catch (error) {
       if (generation !== accessCheckGeneration) return;
       if (error.status === 401 || error.status === 403) leaveDashboard();

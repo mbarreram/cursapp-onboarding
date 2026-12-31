@@ -50,6 +50,60 @@ const root = path.resolve(__dirname,'..');
       await page.close();
     }
 
+    // The real role menu consumes the same verified state as the home card.
+    // Exercise both phone and desktop, without using actual credentials.
+    for (const width of [390,1280]) {
+      const page=await browser.newPage({viewport:{width,height:844}});
+      await page.route('**/*',route=>route.abort());
+      await page.setContent('<body class="cursapp-apoderado"><button id="menuBtn">Menú</button></body>');
+      await page.evaluate(()=>{
+        window.activeGuardian=null;
+        window.MX_GUARDIAN_CONTEXT={active:()=>window.activeGuardian};
+      });
+      await page.addScriptTag({path:path.join(root,'assets','profile-menu-v4.js')});
+      const toggle=page.locator('#menuBtn');
+      const menu=page.locator('#mxUnifiedRoleMenuV4');
+      const students=menu.getByRole('button',{name:/Mis alumnos/});
+      const roles=menu.getByRole('button',{name:/Cambiar rol/});
+      await toggle.click({force:true});
+      assert.equal(await students.count(),0,'Unverified context must not show a selector');
+      await toggle.click({force:true});
+      await page.evaluate(()=>window.activeGuardian={is_primary:true,canSwitchStudent:false,roles:['apoderado','presidente']});
+      await toggle.click({force:true});
+      assert.equal(await students.count(),0,'One principal student');
+      assert.equal(await roles.count(),1,'Keep other authorized roles');
+      assert.equal(await menu.getByRole('button',{name:/Mi perfil/}).count(),1);
+      await page.evaluate(()=>{
+        window.activeGuardian.canSwitchStudent=true;
+        window.dispatchEvent(new Event('cursapp:guardian-students-changed'));
+      });
+      assert.equal(await students.count(),1,'New alternative student');
+      assert.equal(await students.getAttribute('data-href'),'/alumnos.html?elegir=1');
+      await page.evaluate(()=>window.dispatchEvent(new Event('cursapp:guardian-students-changed')));
+      assert.equal(await students.count(),1,'Repeated event never duplicates menu items');
+      await page.evaluate(()=>{
+        window.activeGuardian.canSwitchStudent=false;
+        window.dispatchEvent(new Event('cursapp:guardian-students-changed'));
+      });
+      assert.equal(await students.count(),0,'Revocation of last alternative');
+      assert.equal(await roles.count(),1);
+      await toggle.click({force:true});
+      await page.evaluate(()=>window.activeGuardian={is_primary:false,canSwitchStudent:false,roles:['apoderado']});
+      await toggle.click({force:true});
+      assert.equal(await students.count(),0,'One linked student');
+      await toggle.click({force:true});
+      await page.evaluate(()=>window.activeGuardian.canSwitchStudent=true);
+      await toggle.click({force:true});
+      assert.equal(await students.count(),1,'Multiple students on opening menu');
+      await toggle.click({force:true});
+      await page.evaluate(()=>document.body.className='cursapp-presidente');
+      await toggle.click({force:true});
+      assert.equal(await students.count(),0);
+      assert.equal(await menu.getByRole('button',{name:/Apoderados vinculados/}).count(),1,'President can still administer links');
+      await page.close();
+      console.log('Chrome '+width+' px: guardian menu, revocation and president entry OK');
+    }
+
     // Exercise the actual alumnos.html markup and production routing script, with deferred
     // auth/list responses. No live accounts, external requests, or real invitations.
     const rawHtml=fs.readFileSync(path.join(root,'alumnos.html'),'utf8');

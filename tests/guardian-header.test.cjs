@@ -16,6 +16,7 @@ async function open({ isPrimary = true, accountRows = [{id:'adult',nombre:'Nombr
   const requests = [];
   const listeners = {};
   const refreshes = [];
+  const changeEvents = [];
   let redirect;
   const location = {pathname:'/apoderado.html',search:'?alumno=student',replace: value => {redirect=value}};
   const api = {getCurrentUser: async () => ({id:'adult',email:'synthetic@example.test',user_metadata:metadata}),
@@ -30,14 +31,14 @@ async function open({ isPrimary = true, accountRows = [{id:'adult',nombre:'Nombr
       throw Error('unknown resource '+resource);
     }
   };
-  const window = {CURSAPP_SUPABASE:api,MX_ROLE_CONTEXT_CARD:{refreshGuardianChange:active=>refreshes.push(active.canSwitchStudent)}};
+  const window = {CURSAPP_SUPABASE:api,dispatchEvent:event=>changeEvents.push(event.type),MX_ROLE_CONTEXT_CARD:{refreshGuardianChange:active=>refreshes.push(active.canSwitchStudent)}};
   const document = {body:{classList:{add: v=>classes.add(v),toggle:(v,yes)=>yes?classes.add(v):classes.delete(v)}},
     addEventListener:(event,fn)=>listeners[event]=fn,querySelector(){return {replaceChildren(){}}}};
-  vm.runInNewContext(source,{window,document,location,URLSearchParams,encodeURIComponent,Promise,Set,
+  vm.runInNewContext(source,{window,document,location,URLSearchParams,encodeURIComponent,Promise,Set,Event,
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
     addEventListener(){}});
   const active = await window.MX_GUARDIAN_CONTEXT.ready;
-  return {active,storage,classes,requests,redirect,refreshes,
+  return {active,storage,classes,requests,redirect,refreshes,changeEvents,
     async changeStudents(rows){
       studentRows=rows;
       listeners.visibilitychange();
@@ -92,6 +93,7 @@ test('alternative authorized students across schools enable change and revocatio
   await r.changeStudents([selected,other]);
   assert.equal(r.active.canSwitchStudent,true);
   assert.deepEqual(r.refreshes,[true,false,true]);
+  assert.deepEqual(r.changeEvents,['cursapp:guardian-students-changed','cursapp:guardian-students-changed']);
   const denied=await r.changeStudents([other]);
   assert.equal(denied.redirect,'/alumnos.html?elegir=1');
 });

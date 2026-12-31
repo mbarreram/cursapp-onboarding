@@ -96,3 +96,14 @@ test('shared component is wired into all role pages and both guardian home layou
   assert.match(read('assets/tesorero.js'),/MX_ROLE_CONTEXT_CARD\?\.currentDirectivaCard/);
   assert.doesNotMatch(read('assets/presidente.js'),/\|\| enrollments\[0\]|\|\| \(enrollments \|\| \[\]\)\[0\]/);
 });
+
+test('both role menus rely on the verified guardian alternative flag',()=>{
+  const unified=read('assets/profile-menu-v4.js');
+  const legacy=read('assets/apoderado.js');
+  for (const source of [unified,legacy]) {
+    assert.match(source,/MX_GUARDIAN_CONTEXT\?\.active\(\)\?\.canSwitchStudent\s*===\s*true/);
+    assert.match(source,/cursapp:guardian-students-changed/);
+  }
+  assert.match(unified,/r==='apoderado'&&canSwitchStudent\(\)\)html\+=studentMenuButton/);
+  assert.match(legacy,/canSwitchStudent\(\) \? studentMenuItem\(\) : ""/);
+});
