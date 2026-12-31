@@ -27,8 +27,9 @@ window.MX_GUARDIAN_INVITATION_FORM = function (ui) {
   function context(data) {
     const card = node('div', null, { class: 'guardian-invitation-details' });
     card.append(node('span', data.kind === 'primary' ? 'Apoderado principal' : 'Segundo apoderado',
-      { class: 'guardian-student-role' }), node('h2', data.student_name),
-      node('p', [data.school_name, data.course_name].filter(Boolean).join(' · '), { class: 'muted' }));
+      { class: 'guardian-student-role' }), node('h2', window.MX_ROLE_CONTEXT_CARD?.studentName(data) || data.student_name),
+      node('p', [window.MX_ROLE_CONTEXT_CARD?.schoolName(data.school_name) || data.school_name,
+        window.MX_ROLE_CONTEXT_CARD?.courseName(data) || data.course_name].filter(Boolean).join(' · '), { class: 'muted' }));
     return card;
   }
 
