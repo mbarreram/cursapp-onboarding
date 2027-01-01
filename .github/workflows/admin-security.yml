@@ -1,0 +1,88 @@
+name: Super administrador (aislado)
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admin-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: admin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d admin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: isolated-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test synthetic admin and Auth schema
+        run: |
+          psql -h localhost -U postgres -d admin_test -v ON_ERROR_STOP=1 -f tests/admin-security-isolated.sql
+          createdb -h localhost -U postgres admin_conversion_test
+          psql -h localhost -U postgres -d admin_conversion_test -v ON_ERROR_STOP=1 -v convert_legacy=1 -f tests/admin-security-isolated.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check access page syntax
+        run: |
+          node --check admin-console/assets/admin-security.mjs
+          node --check assets/admin-secure.mjs
+      - name: Exercise mail dispatcher with isolated provider fixture
+        run: node --experimental-strip-types tests/admin-security-mail.cjs
+      - name: Install isolated browser test dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
+      - name: Exercise access screens with simulated Auth on mobile and desktop
+        run: node tests/admin-security.browser.cjs
+  admin-real-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Start completely isolated local Supabase and verify genuine TOTP
+        shell: bash
+        run: |
+          set -eu
+          repo="$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/mx-auth-local"
+          cd "$RUNNER_TEMP/mx-auth-local"
+          supabase init
+          # CLI defaults disable TOTP in local Auth, unlike the hosted configuration.
+          supabase config convert --to toml
+          python3 - <<'PYCONFIG'
+          from pathlib import Path
+          import re
+          p = Path("supabase/config.toml")
+          s = p.read_text()
+          block = "[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n"
+          pattern = r"(?m)^\[auth\.mfa\.totp\][^\S\n]*\n(?:(?!^\[).*(?:\n|$))*"
+          s, count = re.subn(pattern, lambda _: block + "\n", s)
+          if not count:
+              s += "\n" + block
+          p.write_text(s)
+          PYCONFIG
+          supabase config validate
+          trap 'supabase stop --no-backup >/dev/null 2>&1 || true' EXIT
+          supabase start >/dev/null
+          umask 077
+          supabase status -o env > local.env
+          set -a
+          source local.env
+          set +a
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$repo/tests/admin-security-auth-fixture.sql"
+          node "$repo/tests/admin-security-auth-real.cjs"

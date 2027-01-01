@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>MiCursoX · Acceso administrativo seguro</title>
+<link rel="stylesheet" href="assets/admin-security.css?v=2">
+</head>
+<body>
+<header><a href="/"><img src="/assets/brand/micursox-compact.svg" alt="MiCursoX"></a><span>Administración</span></header>
+<main>
+<section class="panel" aria-live="polite" aria-busy="true" id="panel">
+  <div class="eyebrow">Acceso seguro</div><h1 id="title">Validando sesión…</h1>
+  <p id="description">Comprueba tu identidad para administrar MiCursoX.</p>
+  <div id="notice" role="status" hidden></div>
+  <div id="content"><span class="loader" aria-label="Cargando"></span></div>
+</section>
+<footer>Acceso exclusivo para personal autorizado. Nunca compartas tus claves ni códigos de verificación.</footer>
+</main>
+<script src="/assets/supabase-config.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script>
+<script type="module" src="assets/admin-security.mjs?v=3"></script>
+</body></html>
