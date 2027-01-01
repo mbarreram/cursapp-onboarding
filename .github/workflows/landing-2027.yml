@@ -1,0 +1,32 @@
+name: Landing 2027
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'landing.html'
+      - 'assets/current-year.js'
+      - 'assets/landing-*.css'
+      - 'assets/landing-*.js'
+      - 'tests/landing-2027*'
+      - '.github/workflows/landing-2027.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  landing-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/landing-2027.test.cjs
+      - run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
+      - run: node tests/landing-2027.browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: landing-2027-preview
+          path: /tmp/landing-2027/*.png
+          if-no-files-found: ignore

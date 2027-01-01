@@ -1849,8 +1849,8 @@ ${cardHtml}
             <div class="receiptV51Watermark" aria-hidden="true">
               <div class="receiptV51StampRing">
                 <div class="receiptV51StampTop">DIRECTIVA</div>
-                <div class="receiptV51Shield">${esc(String(course).replace(/\s*2026\s*/i,'').trim() || 'Curso')}</div>
-                <div class="receiptV51StampYear">2026</div>
+                <div class="receiptV51Shield">${esc(String(course).replace(/\b(?:19|20)\d{2}\b/g,'').trim() || 'Curso')}</div>
+                <div class="receiptV51StampYear">${paidAtDate && !isNaN(paidAtDate.getTime()) ? paidAtDate.getFullYear() : ""}</div>
                 <div class="receiptV51StampBottom">PAGADO</div>
               </div>
             </div>

@@ -697,7 +697,7 @@ Vi esta publicación en Mercado Escolar Cursapp.
     if(n>=1) return 'Vendedor activo';
     return 'Nuevo vendedor';
   }
-  function monthName(v){try{return new Date(v).toLocaleDateString('es-CL',{month:'long',year:'numeric'});}catch(e){return 'junio 2026';}}
+  function monthName(v){const date=v?new Date(v):null;return date&&!Number.isNaN(date.getTime())?date.toLocaleDateString('es-CL',{month:'long',year:'numeric'}):'fecha no disponible';}
   function relativeDate(v){
     const t=Date.parse(v||''); if(!t) return '';
     const d=Math.max(0,Math.floor((Date.now()-t)/86400000));
