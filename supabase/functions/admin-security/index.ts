@@ -50,15 +50,18 @@ Deno.serve(async (req: Request) => {
     const raw = await req.text();
     if (raw.length > 4096) return json(400,{ok:false});
     const data = JSON.parse(raw);
+    if (data.action === "bootstrap_delivery") {
+      // pg_net sends the single-use token; it receives no secret back. The
+      // recipient is loaded from the DB, never supplied by the caller.
+      if (origin || typeof data.token !== "string" || !hex.test(data.token)) return json(403,{ok:false});
+      const i = await rpc("mx_admin_claim_owner_mail",{p_token:data.token},service,service);
+      let accepted = false;
+      try { await send(i.email,"invite",data.token); accepted = true; }
+      finally { await rpc("mx_admin_finish_owner_mail",{p_token:data.token,p_accepted:accepted},service,service); }
+      return json(accepted?200:503,{ok:accepted});
+    }
     const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer /i,"");
     if (!bearer) return json(401,{ok:false});
-    if (data.action === "bootstrap") {
-      // Operator-only endpoint. An ordinary browser or account cannot bootstrap.
-      if (origin || bearer !== service) return json(403,{ok:false});
-      const i = await rpc("mx_admin_issue_owner", {p_email:data.email,p_recovery:data.recovery_email,p_phone:data.phone}, service, service);
-      await send(i.email,"invite",i.token);
-      return json(200,{ok:true});
-    }
     const user = await fetch(url + "/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+bearer},signal:AbortSignal.timeout(10000)});
     if (!user.ok) return json(401,{ok:false});
     const identity = await user.json();

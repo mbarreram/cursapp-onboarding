@@ -1,7 +1,13 @@
 \set ON_ERROR_STOP on
+\if :{?convert_legacy}
+\else
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
+\endif
+create schema net;
+create table net.test_requests(id bigint generated always as identity, url text, body jsonb);
+create function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) returns bigint language sql as $$insert into net.test_requests(url,body) values($1,$2) returning id$$;
 create schema auth;
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
 create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
@@ -24,6 +30,9 @@ insert into auth.users values
 ('00000000-0000-0000-0000-000000000004','other@example.invalid','other-fp',now(),null),
 ('00000000-0000-0000-0000-000000000005','agent@example.invalid','agent-fp',now(),null);
 insert into public.admin_users(user_id) values('00000000-0000-0000-0000-000000000001');
+\if :{?convert_legacy}
+insert into public.admin_users(user_id) values('00000000-0000-0000-0000-000000000002');
+\endif
 insert into auth.mfa_factors values
 ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','verified','phone','+56911111111'),
 ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','verified','phone','+56922222222'),
@@ -53,16 +62,29 @@ select assert_test(is_admin(),'legacy remains before cutover');
 select expect_denied($$select mx_admin_issue_owner('x@example.invalid','y@example.invalid','+56911111111')$$,'ordinary account cannot bootstrap');
 select expect_denied($$select * from private.mx_admin_principals$$,'private principals inaccessible');
 select expect_denied($$update public.admin_users set role='super_admin'$$,'no direct privilege elevation');
+select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','+56911111111','abcdefghijklmnopqrst')$$,'browser cannot queue owner');
+select expect_denied($$select mx_admin_claim_owner_mail('x')$$,'browser cannot claim delivery');
 reset role;
+insert into tokens select 'request',admin_security_api.queue_owner('owner@example.invalid','rescue@example.invalid','+56911111111','abcdefghijklmnopqrst')->>'request_id';
+select assert_test((select body->>'action' from net.test_requests where id=(select v::bigint from tokens where k='request'))='bootstrap_delivery','initial mail queued privately');
+insert into tokens select 'owner',body->>'token' from net.test_requests where id=(select v::bigint from tokens where k='request');
 set role service_role;
-insert into tokens select 'owner',mx_admin_issue_owner('owner@example.invalid','rescue@example.invalid','+56911111111')->>'token';
+select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','+56911111111','abcdefghijklmnopqrst')$$,'only database operator can queue owner');
+select assert_test(mx_admin_claim_owner_mail((select v from tokens where k='owner'))->>'email'='owner@example.invalid','mail is bound to target');
+select expect_denied($$select mx_admin_claim_owner_mail((select v from tokens where k='owner'))$$,'cannot claim mail twice');
+select assert_test(mx_admin_finish_owner_mail((select v from tokens where k='owner'),true),'mail acceptance recorded');
+select assert_test(not mx_admin_finish_owner_mail((select v from tokens where k='owner'),true),'cannot record acceptance twice');
 reset role;
 set role authenticated;
 select test_identity('4','aal1','4');
 select expect_denied($$select mx_admin_claim((select v from tokens where k='owner'))$$,'invite bound to verified primary email');
 select test_identity('2','aal1','2');
 select assert_test(mx_admin_claim((select v from tokens where k='owner'))->>'role'='super_admin','claim correct account');
+\if :{?convert_legacy}
+select assert_test(is_admin() and mx_admin_status()->>'role'='legacy_admin' and not (mx_admin_status()->>'authorized')::boolean,'legacy retains existing access only until owner proof');
+\else
 select assert_test(not is_admin(),'claim is not privilege');
+\endif
 select expect_denied($$select mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',null)$$,'browser cannot obtain code');
 reset role;
 set role service_role;
@@ -78,6 +100,8 @@ select expect_denied($$select mx_admin_activate((select v from tokens where k='o
 select test_identity('2','aal2','2');
 select assert_test((mx_admin_activate((select v from tokens where k='owner'))->>'active')::boolean,'owner activated with both proofs');
 select assert_test(is_admin(),'owner global admin');
+select assert_test((select count(*) from admin_users where user_id=auth.uid() and role='super_admin' and active)=1,'single original admin identity promoted');
+select expect_denied($$select mx_admin_issue_delegate('old@example.invalid','rescue@example.invalid','+56911111111','soporte',null)$$,'legacy global administrator cannot receive delegated privilege');
 select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'invite replay denied');
 select assert_test(not mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue replay denied');
 select expect_denied($$select mx_admin_issue_delegate('x@example.invalid','y@example.invalid','+56911111111','super_admin',null)$$,'cannot mint second owner');

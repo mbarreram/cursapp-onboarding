@@ -26,7 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test synthetic admin and Auth schema
-        run: psql -h localhost -U postgres -d admin_test -v ON_ERROR_STOP=1 -f tests/admin-security-isolated.sql
+        run: |
+          psql -h localhost -U postgres -d admin_test -v ON_ERROR_STOP=1 -f tests/admin-security-isolated.sql
+          createdb -h localhost -U postgres admin_conversion_test
+          psql -h localhost -U postgres -d admin_conversion_test -v ON_ERROR_STOP=1 -v convert_legacy=1 -f tests/admin-security-isolated.sql
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

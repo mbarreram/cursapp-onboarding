@@ -109,6 +109,14 @@ async function dashboard(){
  content.append(e('div',roles[context.role]||context.role,'context'));
  if(context.role==='super_admin'){
    actions(link('Abrir consola administrativa','/admin-console/admin.html'));
+   if(context.transition_completed===false){
+     content.append(e('p','Una vez que compruebes el acceso a la consola, finaliza la transición para impedir el uso de permisos administrativos anteriores.'));
+     actions(button('Finalizar transición de seguridad',async()=>{
+       if(!confirm('¿Confirmas que puedes acceder a la consola y deseas cerrar el acceso administrativo heredado?'))return;
+       if(await rpc('cutover')!==true)throw Error('No se pudo finalizar. Renueva la verificación SMS.');
+       await dashboard();message('Transición finalizada.');
+     },'secondary'));
+   }
    content.append(e('h2','Invitar colaborador'));
    form([email(),email('recovery','Correo de rescate distinto al principal'),{name:'phone',label:'Celular autorizado (ej. +569…) ',type:'tel',autocomplete:'tel',pattern:'\\+[1-9][0-9]{7,14}'},{name:'role',label:'Permiso',options:Object.entries(roles).filter(([k])=>!['legacy_admin','super_admin'].includes(k))},{name:'agent_id',label:'ID de agente registrado (solo si corresponde)',required:false}], 'Enviar invitación',async d=>{
      if(d.email.toLowerCase()===d.recovery.toLowerCase())throw Error('Utiliza un correo de rescate distinto.');
