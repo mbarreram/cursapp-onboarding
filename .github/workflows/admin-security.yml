@@ -37,6 +37,8 @@ jobs:
         run: |
           node --check admin-console/assets/admin-security.mjs
           node --check assets/admin-secure.mjs
+      - name: Exercise mail dispatcher with isolated provider fixture
+        run: node --experimental-strip-types tests/admin-security-mail.cjs
       - name: Install isolated browser test dependency
         run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
       - name: Exercise access screens with simulated Auth on mobile and desktop

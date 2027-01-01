@@ -1,7 +1,8 @@
 // Isolated Supabase Auth + PostgREST + PostgreSQL, no production credentials.
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
-const {API_URL,ANON_KEY,SERVICE_ROLE_KEY}=process.env;
+const {API_URL,ANON_KEY,SERVICE_ROLE_KEY,DB_URL}=process.env;
+const {execFileSync}=require('node:child_process');
 if (!API_URL || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(API_URL) || !ANON_KEY || !SERVICE_ROLE_KEY) throw Error('Local Supabase only');
 const base=API_URL.replace(/\/$/,'');
 const email='owner@example.invalid', pwd='Synthetic!testPassword12';
@@ -64,4 +65,33 @@ function totp(secret){
  const v2=await call('/auth/v1/factors/'+en.id+'/verify',{challenge_id:ch2.id,code:totp(en.totp.secret)},again.access_token);
  assert.equal(await rpc('is_admin',{},v2.access_token),true);
  console.log('PASS: real local Auth enrolment, TOTP, AAL2, rescue, exact factor, renewed password login, cutover.');
+ // Platform operator is independent from the web app and service-role API.
+ assert(/^postgres(?:ql)?:\/\/[^@]+@(127\.0\.0\.1|localhost):\d+\//.test(DB_URL||''),'local operator DB only');
+ assert(/^[0-9a-f-]{36}$/.test(id));
+ await rpc('mx_admin_complete_factor_recovery',{},v2.access_token,{status:403});
+ const operator=execFileSync('psql',[DB_URL,'-XAt','-v','ON_ERROR_STOP=1','-c',
+  "select admin_security_api.open_factor_recovery('"+id+"'::uuid,'ISOLATED-CASE-001')"],{encoding:'utf8'}).trim();
+ assert(/^[0-9a-f-]{36}$/.test(operator));
+ assert.equal(await rpc('is_admin',{},v2.access_token),false);
+ assert.equal((await rpc('mx_admin_status',{},v2.access_token)).factor_recovery_pending,true);
+ // Use the actual GoTrue administrative MFA API as the trusted operator.
+ await call('/auth/v1/admin/users/'+id+'/factors/'+en.id,undefined,SERVICE_ROLE_KEY,{method:'DELETE',status:[200,204]});
+ const login3=await call('/auth/v1/token?grant_type=password',{email,password:pwd});
+ const a3=login3.access_token;
+ assert.equal((await rpc('mx_admin_status',{},a3)).factor_recovery_ready,true);
+ assert.equal(await rpc('is_admin',{},a3),false);
+ const replacement=await call('/auth/v1/factors',{factor_type:'totp',friendly_name:'MiCursoX Replacement'},a3,{status:[200,201]});
+ assert.notEqual(replacement.id,en.id);
+ const ch3=await call('/auth/v1/factors/'+replacement.id+'/challenge',{},a3,{status:[200,201]});
+ const v3=await call('/auth/v1/factors/'+replacement.id+'/verify',{challenge_id:ch3.id,code:totp(replacement.totp.secret)},a3);
+ const a4=v3.access_token;
+ assert.equal(await rpc('is_admin',{},a4),false);
+ await rpc('mx_admin_complete_factor_recovery',{},a4,{status:403});
+ const rescue2=await rpc('mx_admin_issue_recovery',{p_user:id,p_invite_token:null},SERVICE_ROLE_KEY);
+ assert.equal(await rpc('mx_admin_verify_recovery',{p_code:rescue2.code},a4),true);
+ assert.equal(await rpc('mx_admin_complete_factor_recovery',{},a4),true);
+ assert.equal((await rpc('mx_admin_status',{},a4)).factor_id,replacement.id);
+ assert.equal(await rpc('is_admin',{},a4),true);
+ await rpc('mx_admin_complete_factor_recovery',{},a4,{status:403});
+ console.log('PASS: real lost-device recovery, operator-only case, deletion through Auth API, original device denied, new factor and fresh rescue required.');
 })().catch(e=>{ console.error(e.message);process.exit(1); });

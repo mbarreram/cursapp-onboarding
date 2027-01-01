@@ -68,6 +68,26 @@ create table private.mx_admin_recovery_challenges (
   verified_factor_id uuid,
   consumed_at timestamptz
 );
+-- Operator-approved lost-device recovery. Open requests fail closed even after
+-- expiry, until explicitly restarted by the platform operator or completed.
+create table private.mx_admin_factor_recoveries (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references private.mx_admin_principals(user_id) on delete restrict,
+  previous_factor_id uuid not null,
+  case_ref text not null check(length(case_ref) between 8 and 100),
+  opened_at timestamptz not null,
+  expires_at timestamptz not null,
+  completed_at timestamptz,
+  replacement_factor_id uuid,
+  superseded_at timestamptz,
+  check((completed_at is null)=(replacement_factor_id is null)),
+  check(completed_at is null or superseded_at is null)
+);
+create unique index mx_admin_factor_recovery_open on private.mx_admin_factor_recoveries(user_id)
+  where completed_at is null and superseded_at is null;
+alter table private.mx_admin_factor_recoveries enable row level security;
+revoke all on private.mx_admin_factor_recoveries from public,anon,authenticated,service_role;
+
 create table private.mx_admin_security_events (
   id bigint generated always as identity primary key,
   actor_id uuid,
@@ -115,6 +135,8 @@ returns boolean language sql stable security definer set search_path='' as $$
       and (u.banned_until is null or u.banned_until<=statement_timestamp())
       and a.password_fingerprint=private.mx_admin_hash(nullif(u.encrypted_password,''))
       and a.factor_id=private.mx_admin_totp_factor(p_recent)
+      and not exists(select 1 from private.mx_admin_factor_recoveries r
+        where r.user_id=a.user_id and r.completed_at is null and r.superseded_at is null)
   );
 $$;
 create function private.mx_admin_owner(p_recent boolean default false)
@@ -370,6 +392,7 @@ declare a private.mx_admin_principals%rowtype; fp bytea;
 begin
   select * into a from private.mx_admin_principals where user_id=auth.uid() and active for update;
   if not found or a.factor_id is distinct from private.mx_admin_totp_factor(true)
+    or exists(select 1 from private.mx_admin_factor_recoveries r where r.user_id=a.user_id and r.completed_at is null and r.superseded_at is null)
     or not exists(select 1 from auth.users u where u.id=auth.uid() and lower(u.email)=a.primary_email and u.email_confirmed_at is not null) then
     raise exception 'Verifica el autenticador y la cuenta original.' using errcode='42501';
   end if;
@@ -379,6 +402,55 @@ begin
   return true;
 end;
 $$;
+-- Only an independent platform DBA may open or restart an emergency case
+-- after verifying the person's identity out of band. This function has NO
+-- grants to service_role or browser roles; no public RPC wrapper.
+create function admin_security_api.open_factor_recovery(p_user uuid,p_case text)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare a private.mx_admin_principals%rowtype; rid uuid; t timestamptz:=clock_timestamp();
+begin
+  if p_case is null or p_case !~ '^[A-Za-z0-9_-]{8,100}$' then
+    raise exception 'Referencia de caso requerida.' using errcode='22023';
+  end if;
+  select * into a from private.mx_admin_principals where user_id=p_user and active for update;
+  if not found then raise exception 'Cuenta no disponible.' using errcode='42501'; end if;
+  update private.mx_admin_factor_recoveries set superseded_at=t where user_id=p_user
+    and completed_at is null and superseded_at is null;
+  -- Discard any earlier proof; require a fresh code after authorisation.
+  delete from private.mx_admin_recovery_challenges where user_id=p_user;
+  insert into private.mx_admin_factor_recoveries(user_id,previous_factor_id,case_ref,opened_at,expires_at)
+    values(p_user,a.factor_id,p_case,t,t+interval '30 minutes') returning id into rid;
+  insert into private.mx_admin_security_events(subject_id,event_type) values(p_user,'factor_recovery_opened');
+  return rid;
+end;
+$$;
+
+create function admin_security_api.complete_factor_recovery()
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a private.mx_admin_principals%rowtype; r private.mx_admin_factor_recoveries%rowtype; f uuid; fp bytea;
+begin
+  select * into a from private.mx_admin_principals where user_id=auth.uid() and active for update;
+  if not found then raise exception 'Cuenta no disponible.' using errcode='42501'; end if;
+  select * into r from private.mx_admin_factor_recoveries where user_id=a.user_id
+    and completed_at is null and superseded_at is null for update;
+  f:=private.mx_admin_totp_factor(true);
+  if not found or r.expires_at<=clock_timestamp() or r.previous_factor_id<>a.factor_id
+    or f is null or f=a.factor_id
+    or exists(select 1 from auth.mfa_factors old where old.id=a.factor_id)
+    or not exists(select 1 from auth.mfa_factors n where n.id=f and n.user_id=a.user_id and n.created_at>=r.opened_at)
+    or not exists(select 1 from auth.users u where u.id=a.user_id and lower(u.email)=a.primary_email
+      and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=clock_timestamp()))
+    or not exists(select 1 from private.mx_admin_recovery_challenges c where c.user_id=a.user_id and c.sent_at>=r.opened_at) then
+    raise exception 'Recuperación no autorizada, vencida o incompleta.' using errcode='42501';
+  end if;
+  fp:=private.mx_admin_consume_recovery(null);
+  update private.mx_admin_principals set factor_id=f,password_fingerprint=fp where user_id=a.user_id;
+  update private.mx_admin_factor_recoveries set completed_at=clock_timestamp(),replacement_factor_id=f where id=r.id;
+  insert into private.mx_admin_security_events(actor_id,subject_id,event_type) values(auth.uid(),auth.uid(),'factor_recovery_completed');
+  return true;
+end;
+$$;
+
 create function admin_security_api.status()
 returns jsonb language sql stable security definer set search_path='' as $$
   select jsonb_build_object('role',coalesce(
@@ -389,6 +461,14 @@ returns jsonb language sql stable security definer set search_path='' as $$
     'factor_id',(select a.factor_id from private.mx_admin_principals a where a.user_id=auth.uid() and a.active),
     'factor_available',exists(select 1 from private.mx_admin_principals a join auth.mfa_factors f on f.id=a.factor_id and f.user_id=a.user_id
       where a.user_id=auth.uid() and a.active and f.status::text='verified' and f.factor_type::text='totp'),
+    'factor_recovery_pending',exists(select 1 from private.mx_admin_factor_recoveries r
+      where r.user_id=auth.uid() and r.completed_at is null and r.superseded_at is null),
+    'factor_recovery_ready',exists(select 1 from private.mx_admin_factor_recoveries r
+      join private.mx_admin_principals a on a.user_id=r.user_id and a.factor_id=r.previous_factor_id and a.active
+      where r.user_id=auth.uid() and r.completed_at is null and r.superseded_at is null
+        and r.expires_at>statement_timestamp() and not exists(select 1 from auth.mfa_factors f where f.id=r.previous_factor_id)),
+    'factor_recovery_started_at',(select r.opened_at from private.mx_admin_factor_recoveries r
+      where r.user_id=auth.uid() and r.completed_at is null and r.superseded_at is null),
     'needs_recovery',exists(select 1 from private.mx_admin_principals a join auth.users u on u.id=a.user_id
       where a.user_id=auth.uid() and a.active and a.password_fingerprint is distinct from private.mx_admin_hash(nullif(u.encrypted_password,''))));
 $$;
@@ -460,6 +540,8 @@ create function public.mx_admin_activate(p_token text)
 returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.activate(p_token)$$;
 create function public.mx_admin_rebind_password()
 returns boolean language sql security invoker set search_path='' as $$select admin_security_api.rebind_password()$$;
+create function public.mx_admin_complete_factor_recovery()
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.complete_factor_recovery()$$;
 create function public.mx_admin_status()
 returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.status()$$;
 create function public.mx_admin_cutover()
@@ -478,7 +560,7 @@ revoke all on all functions in schema admin_security_api from public,anon,authen
 revoke all on function public.mx_admin_issue_owner(text,text),public.mx_admin_issue_recovery(uuid,text),
  public.mx_admin_claim_owner_mail(text),public.mx_admin_finish_owner_mail(text,boolean),
  public.mx_admin_issue_delegate(text,text,text,uuid),public.mx_admin_claim(text),public.mx_admin_verify_recovery(text),
- public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_status(),public.mx_admin_cutover(),
+ public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_complete_factor_recovery(),public.mx_admin_status(),public.mx_admin_cutover(),
  public.mx_admin_revoke_delegate(uuid),public.mx_admin_list_delegates(),public.mx_admin_has_capability(text,uuid)
  from public,anon,authenticated,service_role;
 grant execute on function admin_security_api.issue_owner(text,text),admin_security_api.issue_recovery(uuid,text),
@@ -486,10 +568,10 @@ grant execute on function admin_security_api.issue_owner(text,text),admin_securi
  public.mx_admin_claim_owner_mail(text),public.mx_admin_finish_owner_mail(text,boolean),
  public.mx_admin_issue_owner(text,text),public.mx_admin_issue_recovery(uuid,text) to service_role;
 grant execute on function admin_security_api.issue_delegate(text,text,text,uuid),admin_security_api.claim(text),
- admin_security_api.verify_recovery(text),admin_security_api.activate(text),admin_security_api.rebind_password(),
+ admin_security_api.verify_recovery(text),admin_security_api.activate(text),admin_security_api.rebind_password(),admin_security_api.complete_factor_recovery(),
  admin_security_api.status(),admin_security_api.cutover(),admin_security_api.revoke_delegate(uuid),
  admin_security_api.list_delegates(),admin_security_api.has_capability(text,uuid),
  public.mx_admin_issue_delegate(text,text,text,uuid),public.mx_admin_claim(text),public.mx_admin_verify_recovery(text),
- public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_status(),public.mx_admin_cutover(),
+ public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_complete_factor_recovery(),public.mx_admin_status(),public.mx_admin_cutover(),
  public.mx_admin_revoke_delegate(uuid),public.mx_admin_list_delegates(),public.mx_admin_has_capability(text,uuid) to authenticated;
 commit;

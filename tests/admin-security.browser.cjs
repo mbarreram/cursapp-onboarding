@@ -8,7 +8,9 @@ const origin='https://admin-security-fixture.invalid';
 const fixture=`
 window.CURSAPP_SUPABASE={url:'https://fixture.invalid',publishableKey:'fake',sdkStorageKey:'fixture-sdk',authSessionKey:'fixture-legacy'};
 window.testEvents=[];
-let user=null,verified=false,claimed=false,codeSent=false,rescue=false,role='none',needsRecovery=false,active=true,transitionCompleted=false,enrolled=false;
+let user=null,verified=false,claimed=false,codeSent=false,rescue=false,role='none',needsRecovery=false,active=true,transitionCompleted=false,enrolled=false,pending=false,ready=false,started=null,pinned='pinned-totp';
+window.simulateLostDevice=()=>{verified=false;enrolled=false;rescue=false;codeSent=false;};
+window.simulateOperator=()=>{pending=true;ready=true;started=new Date(Date.now()-1000).toISOString();};
 const ok=data=>({data,error:null}),err=message=>({data:null,error:{message}});
 window.supabase={createClient(){return {
  auth:{
@@ -19,15 +21,16 @@ window.supabase={createClient(){return {
   signOut:async()=>{user=null;verified=false;return ok({});},
   resetPasswordForEmail:async()=>ok({}),
   updateUser:async()=>{if(!verified)return err('OTP requerido');needsRecovery=true;verified=false;rescue=false;return ok({});},
-  mfa:{listFactors:async()=>ok({totp:enrolled?[{id:'pinned-totp',friendly_name:'MiCursoX Admin'}]:[]}),enroll:async({factorType})=>{if(factorType!=='totp')return err('Tipo incorrecto');window.testEvents.push('enroll-totp');return ok({id:'pinned-totp',totp:{qr_code:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3C/svg%3E',secret:'SYNTHETICBASE32'}})},challenge:async({factorId,channel})=>factorId==='pinned-totp'&&!channel?ok({id:'challenge'}):err('Factor incorrecto'),verify:async({code})=>{if(code!=='123456')return err('Código del autenticador incorrecto');verified=true;enrolled=true;return ok({});}}
+  mfa:{listFactors:async()=>ok({totp:enrolled?[{id:pinned,friendly_name:'MiCursoX Admin',created_at:new Date().toISOString()}]:[]}),enroll:async({factorType})=>{if(factorType!=='totp')return err('Tipo incorrecto');window.testEvents.push('enroll-totp');if(pending)pinned='replacement-totp';return ok({id:pinned,totp:{qr_code:'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3C/svg%3E',secret:'SYNTHETICBASE32'}})},challenge:async({factorId,channel})=>factorId===pinned&&!channel?ok({id:'challenge'}):err('Factor incorrecto'),verify:async({code})=>{if(code!=='123456')return err('Código del autenticador incorrecto');verified=true;enrolled=true;return ok({});}}
  },
  rpc:async(name,args)=>{
   switch(name){
    case 'mx_admin_claim': claimed=true;return ok({role:'super_admin',recovery_email:'rescue@example.invalid'});
-   case 'mx_admin_status': return ok({role,authorized:role==='super_admin'&&verified&&!needsRecovery,factor_id:'pinned-totp',factor_available:enrolled,needs_recovery:needsRecovery,transition_completed:transitionCompleted});
+   case 'mx_admin_status': return ok({role,authorized:role==='super_admin'&&verified&&!needsRecovery&&!pending,factor_id:pinned,factor_available:enrolled&&!pending,needs_recovery:needsRecovery,factor_recovery_pending:pending,factor_recovery_ready:ready,factor_recovery_started_at:started,transition_completed:transitionCompleted});
    case 'mx_admin_verify_recovery':if(codeSent&&args.p_code==='a'.repeat(64)){rescue=true;return ok(true)}return ok(false);
    case 'mx_admin_activate':if(!verified||!rescue||!claimed)return err('No autorizado');role='super_admin';window.testEvents.push('activation');return ok({active:true});
    case 'mx_admin_rebind_password':if(!verified||!rescue)return err('Falta verificación');needsRecovery=false;window.testEvents.push('rebind');return ok(true);
+   case 'mx_admin_complete_factor_recovery':if(!verified||!rescue||!ready)return err('No autorizado');pending=false;ready=false;window.testEvents.push('rotate');return ok(true);
    case 'mx_admin_cutover':if(!verified)return err('OTP requerido');transitionCompleted=true;window.testEvents.push('cutover');return ok(true);
    case 'mx_admin_list_delegates':return ok([{user_id:'support',email:'support@example.invalid',role:'soporte',active}]);
    case 'mx_admin_revoke_delegate':active=false;window.testEvents.push('revoke');return ok(true);
@@ -84,6 +87,17 @@ window.supabase={createClient(){return {
   await heading('Verifica el correo de rescate');await click('Enviar código al correo de rescate');await fill('Código de rescate','a'.repeat(64));await click('Confirmar correo y activar');
   await heading('Seguridad y accesos');
   assert.deepEqual(await page.evaluate(()=>window.testEvents),['signup','enroll-totp','rescue-mail','activation','cutover','delegate','revoke','signin','rescue-mail','rebind']);
+  await page.evaluate(()=>window.simulateLostDevice());
+  await click('Cambiar contraseña');await heading('Cambiar contraseña');
+  await fill('Contraseña actual','Synthetic!new123');await click('Continuar');
+  await heading('Autenticador no disponible');await click('Consultar recuperación');await heading('Recuperar autenticador');
+  assert.equal(await page.getByRole('button',{name:'Configurar nuevo autenticador'}).count(),0);
+  await page.evaluate(()=>window.simulateOperator());await click('Consultar estado');await heading('Configura un nuevo autenticador');
+  await click('Configurar nuevo autenticador');await heading('Configura tu autenticador');
+  await fill('Código del autenticador','123456');await click('Verificar');await heading('Verifica el correo de rescate');
+  await click('Enviar código al correo de rescate');await fill('Código de rescate','a'.repeat(64));await click('Confirmar correo y activar');
+  await heading('Seguridad y accesos');
+  assert.deepEqual((await page.evaluate(()=>window.testEvents)).slice(-4),['signin','enroll-totp','rescue-mail','rotate']);
   for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'horizontal overflow '+width);}
   assert.deepEqual(failures,[]);
   console.log('PASS: mobile registration, mismatched passwords, bad OTP, rescue, delegation, revocation, password change, responsive layout (mocked Auth).');

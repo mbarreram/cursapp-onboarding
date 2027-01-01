@@ -45,6 +45,7 @@ async function start(){
  context=await rpc('status');
  if(context.role==='legacy_admin'){view('Administrador actual','El acceso anterior permanece disponible durante la transición.');actions(link('Abrir consola','/admin-console/admin.html'),button('Cerrar sesión',signout,'secondary'));return;}
  if(context.role==='none'){view('Sin acceso administrativo','Esta cuenta no tiene permisos activos. Si tienes una invitación, abre su enlace original.');actions(button('Cambiar cuenta',signout,'secondary'));return;}
+ if(context.factor_recovery_pending){await deviceRecovery();return;}
  if(resetMode){await otp('reset');return;}
  if(context.authorized){await dashboard();return;}
  await otp('login');
@@ -64,12 +65,31 @@ async function otp(next){
    }
    actions(button('Cambiar cuenta',signout,'secondary'));return;
  }
+ if(context.factor_recovery_pending){await deviceRecovery();return;}
  if(!context.factor_id||context.factor_available===false){
    view('Autenticador no disponible','No puedes sustituir el autenticador autorizado desde esta sesión. Contacta al operador de MiCursoX para verificar tu identidad y recuperar el acceso.');
-   actions(button('Cerrar sesión',signout,'secondary'));return;
+   actions(button('Consultar recuperación',async()=>{context=await rpc('status');await deviceRecovery();}),button('Cerrar sesión',signout,'secondary'));return;
  }
  factor=context.factor_id;
  otpCode(next);
+}
+async function deviceRecovery(){
+ if(!context.factor_recovery_ready){
+   view('Recuperar autenticador','La recuperación requiere autorización del operador de MiCursoX. Nunca compartas contraseñas ni códigos. Si ya fue autorizada, espera hasta que se desactive el dispositivo anterior.');
+   actions(button('Consultar estado',async()=>{context=await rpc('status');if(context.authorized)await dashboard();else await deviceRecovery();}),button('Cerrar sesión',signout,'secondary'));return;
+ }
+ view('Configura un nuevo autenticador','Tu recuperación fue autorizada temporalmente. Configura el nuevo dispositivo y verifica el correo de rescate. No tendrás permisos hasta finalizar ambos pasos.');
+ const started=Date.parse(context.factor_recovery_started_at);
+ const factors=((await unwrap(client.auth.mfa.listFactors())).totp||[]).filter(f=>Date.parse(f.created_at)>=started);
+ if(factors.length){
+   form([{name:'factor',label:'Nuevo autenticador',options:factors.map(f=>[f.id,f.friendly_name||'Nuevo autenticador'])}],'Usar nuevo autenticador',d=>{factor=d.factor;otpCode('rotate');});
+ }else{
+   actions(button('Configurar nuevo autenticador',async()=>{
+     const enrollment=await unwrap(client.auth.mfa.enroll({factorType:'totp',friendlyName:'MiCursoX Admin · '+new Date().toISOString().slice(0,10)}));
+     factor=enrollment.id;otpCode('rotate',enrollment.totp);
+   }));
+ }
+ actions(button('Cerrar sesión',signout,'secondary'));
 }
 function otpCode(next,enrollment=null){
  view(enrollment?'Configura tu autenticador':'Código de seguridad',enrollment?
@@ -88,12 +108,13 @@ function otpCode(next,enrollment=null){
    const challenge=(await unwrap(client.auth.mfa.challenge({factorId:factor}))).id;
    await unwrap(client.auth.mfa.verify({factorId:factor,challengeId:challenge,code:d.otp}));clearLegacy();
    if(next==='invite'){recoveryPage('invite');return;}
+   if(next==='rotate'){recoveryPage('rotate');return;}
    if(next==='change'||next==='reset'){changePassword();return;}
-   if(next==='finish'){await finishRecovery();return;}
+   if(next.startsWith('finish:')){await finishRecovery(next.slice(7));return;}
    context=await rpc('status');
    if(context.authorized)await dashboard();else if(context.needs_recovery)recoveryPage('rebind');else throw Error('El autenticador de esta sesión no coincide con el autorizado o el acceso fue revocado.');
  });
- actions(button('Cambiar cuenta',signout,'link'));
+ actions(...(next==='login'||next==='reset'?[button('Perdí mi autenticador',async()=>{context=await rpc('status');await deviceRecovery();},'secondary')]:[]),button('Cambiar cuenta',signout,'link'));
 }
 function recoveryPage(kind){
  view('Verifica el correo de rescate','Completa el segundo mecanismo de recuperación. El código es de un solo uso y vence en 10 minutos.');
@@ -103,11 +124,11 @@ function recoveryPage(kind){
    if(!recoveryVerified){if(await rpc('verify_recovery',{p_code:d.code.trim().toLowerCase()})!==true)throw Error('Código inválido, vencido o utilizado. Solicita otro.');recoveryVerified=true;}
    await finishRecovery(kind);
  });
- actions(button('Renovar verificación del autenticador',()=>otpCode('finish'),'secondary'),button('Cerrar sesión',signout,'link'));
+ actions(button('Renovar verificación del autenticador',()=>otpCode('finish:'+kind),'secondary'),button('Cerrar sesión',signout,'link'));
 }
 async function finishRecovery(kind=invitation?'invite':'rebind'){
  if(!recoveryVerified){recoveryPage(kind);return;}
- if(kind==='invite'){await rpc('activate',{p_token:invitation});invitation=null;}else await rpc('rebind_password');
+ if(kind==='invite'){await rpc('activate',{p_token:invitation});invitation=null;}else if(kind==='rotate')await rpc('complete_factor_recovery');else await rpc('rebind_password');
  recoveryVerified=false;context=await rpc('status');
  if(!context.authorized)throw Error('No se pudo confirmar el acceso. Vuelve a verificar.');
  if(resetMode)history.replaceState(null,'',location.pathname);
