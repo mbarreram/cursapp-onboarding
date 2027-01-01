@@ -106,8 +106,8 @@
     const role=protectedCtx.role||localStorage.getItem("cursapp_active_role_v1")||s.currentRole||s.role||"apoderado";
     return {
       raw:s, profile:p,
-      userId:s.userId||s.usuario_id||p.usuario_id||p.userId||p.supabase?.usuario_id||p.supabase?.userId||null,
-      email:String(s.email||p.email||p.supabase?.email||"").toLowerCase(),
+      userId:window.MX_MARKET_AUTH?.user()?.id||null,
+      email:window.MX_MARKET_AUTH?.user()?.email||"",
       name:s.nombre||s.name||p.nombre_apoderado||p.nombre||p.supabase?.nombre||"Apoderado Cursapp",
       role,
       courseId:protectedCtx.courseId||p.supabase?.curso_id||p.supabase?.cursoId||p.curso_id||p.cursoId||s.curso_id||s.cursoId||null,
@@ -149,7 +149,7 @@
   }
   function requireSession(){
     state.session=getSession();
-    if(!state.session.email){toast("Debes ingresar a Cursapp para usar Mercado Escolar");return false;}
+    if(!window.MX_MARKET_AUTH?.user()||!state.session.email){toast("Debes ingresar a Cursapp para usar Mercado Escolar");return false;}
     return true;
   }
 
@@ -216,6 +216,7 @@
   }
 
   async function init(){
+    if(!window.MX_MARKET_AUTH?.user()) return;
     setLoading(true,"Preparando Mercado Escolar...");
     state.sb=await waitSupabase();
     state.session=getSession();

@@ -23,8 +23,16 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/assets/brand/micursox-icon-192-v4.png?v=4">
 <link rel="stylesheet" href="/assets/cursapp-platform.css?v=55">
+<style>
+html:not([data-market-authorized]) body > :not(#marketAuthStatus) { display:none !important; }
+html[data-market-authorized] #marketAuthStatus { display:none !important; }
+#marketAuthStatus { max-width:440px; margin:12vh auto; padding:28px; text-align:center; font-family:system-ui,sans-serif; color:#17243c; }
+#marketAuthStatus a, #marketAuthStatus button { display:inline-block; margin:10px; color:#174b8e; font:inherit; }
+#marketAuthStatus button[hidden] { display:none; }
+</style>
 </head>
 <body>
+<section id="marketAuthStatus" aria-live="polite"><img src="/assets/brand/micursox-isotype.svg" alt="MiCursoX" width="64" height="64"><h1>Mercado Escolar</h1><p>Validando acceso…</p><button type="button" hidden>Reintentar</button><a data-market-login href="/login.html">Iniciar sesión</a><a href="/index.html">Volver al inicio</a><noscript><p>Activa JavaScript para ingresar de forma segura.</p></noscript></section>
 <main class="marketApp publicacionApp">
   <header class="marketHeader">
     <div class="brandIcon"><img src="/assets/brand/micursox-isotype.svg" alt="MiCursoX" style="width:100%;height:100%;object-fit:contain"></div>
@@ -36,12 +44,20 @@
   </section>
 </main>
 <div id="toast"></div>
+
+
+
+
+
+
+
 <script src="/assets/supabase-config.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/supabaseClient.js?v=20260616"></script>
-<script src="assets/mercado-auth-bridge-v1.js?v=1"></script>
-<script src="assets/publicacion-share-micursox-v2.js?v=1"></script>
-<script src="assets/publicacion.js?v=41"></script>
-<script defer src="/assets/cursapp-platform.js?v=55"></script>
+<script src="/assets/market-return.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/publicacion-share-micursox-v2.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/publicacion.js?v=20270101-auth"></script>
+<script type="application/x-mx-market" data-src="/assets/cursapp-platform.js?v=55"></script>
+<script src="assets/mercado-auth-bridge-v1.js?v=20270101-gate"></script>
 </body>
 </html>

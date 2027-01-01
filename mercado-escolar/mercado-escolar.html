@@ -14,8 +14,16 @@
 <link rel="stylesheet" href="/assets/micursox-components.css?v=1">
 <link rel="stylesheet" href="/assets/micursox-desktop-shell.css?v=1">
 <link rel="stylesheet" href="assets/mercado-header-v1.css?v=20261231"/>
+<style>
+html:not([data-market-authorized]) body > :not(#marketAuthStatus) { display:none !important; }
+html[data-market-authorized] #marketAuthStatus { display:none !important; }
+#marketAuthStatus { max-width:440px; margin:12vh auto; padding:28px; text-align:center; font-family:system-ui,sans-serif; color:#17243c; }
+#marketAuthStatus a, #marketAuthStatus button { display:inline-block; margin:10px; color:#174b8e; font:inherit; }
+#marketAuthStatus button[hidden] { display:none; }
+</style>
 </head>
 <body class="market-v8">
+<section id="marketAuthStatus" aria-live="polite"><img src="/assets/brand/micursox-isotype.svg" alt="MiCursoX" width="64" height="64"><h1>Mercado Escolar</h1><p>Validando acceso…</p><button type="button" hidden>Reintentar</button><a data-market-login href="/login.html">Iniciar sesión</a><a href="/index.html">Volver al inicio</a><noscript><p>Activa JavaScript para ingresar de forma segura.</p></noscript></section>
 <main class="marketApp">
 <header class="marketHeader marketHeaderCompact">
 <div class="marketHeaderBrand">
@@ -47,5 +55,21 @@
 <nav class="bottomBar bottomBarV7"><button class="active" data-view="inicio"><span>🏠</span><small>Inicio</small></button><button data-view="explorar"><span>🔎</span><small>Explorar</small></button><button class="center" data-view="publicar"><span>＋</span><small>Publicar</small></button><button data-view="mis"><span>📦</span><small>Mis avisos</small></button><a href="/apoderado.html" class="returnCursapp"><span>↩️</span><small>MiCursoX</small></a></nav>
 </main>
 <div id="modal"></div><div id="toast"></div>
-<script defer src="/assets/micursox-desktop-shell.js?v=1"></script><script src="/assets/supabase-config.js?v=1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/supabaseClient.js?v=20260616"></script><script src="assets/mercado-auth-bridge-v1.js?v=1"></script><script src="assets/mercado-escolar.js?v=20270101"></script><script src="assets/mercado-share-micursox-v2.js?v=1"></script><script src="assets/mercado-production-hardening-v1.js?v=1"></script><script src="assets/mercado-recent-empty-v1.js?v=1"></script><script src="assets/mercado-creditos.js?v=38"></script><script src="assets/mercado-credit-webpay-v1.js?v=2"></script><script src="assets/mercado-credit-active-v1.js?v=1"></script><script defer src="/assets/cursapp-platform.js?v=583"></script><script defer src="/assets/notifications-center-supabase.js?v=7"></script><script defer src="/assets/mercado-micursox-copy-v1.js?v=1"></script>
+
+<script src="/assets/supabase-config.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/supabaseClient.js?v=20260616"></script>
+<script src="/assets/market-return.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-escolar.js?v=20270101-auth"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-share-micursox-v2.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-production-hardening-v1.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-recent-empty-v1.js?v=1"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-creditos.js?v=38"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-credit-webpay-v1.js?v=2"></script>
+<script type="application/x-mx-market" data-src="assets/mercado-credit-active-v1.js?v=1"></script>
+<script type="application/x-mx-market" data-src="/assets/micursox-desktop-shell.js?v=1"></script>
+<script type="application/x-mx-market" data-src="/assets/cursapp-platform.js?v=583"></script>
+<script type="application/x-mx-market" data-src="/assets/notifications-center-supabase.js?v=7"></script>
+<script type="application/x-mx-market" data-src="/assets/mercado-micursox-copy-v1.js?v=1"></script>
+<script src="assets/mercado-auth-bridge-v1.js?v=20270101-gate"></script>
 </body></html>
