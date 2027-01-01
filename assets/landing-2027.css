@@ -60,3 +60,25 @@
   .landing-shell .role-card small{font-size:14px!important;line-height:1.45!important;font-weight:500!important}
   .landing-shell .mx-hero .mx-actions a{padding-inline:9px!important}
 }
+
+@media(max-width:360px){
+  .landing-shell .landing-header .landing-nav{width:100%!important;min-width:0!important;padding:10px 14px!important;gap:10px!important}
+  .landing-shell .landing-header .micursox-brand{min-width:0!important;flex:0 1 auto!important}
+  .landing-shell .landing-header .micursox-brand img{width:180px!important;max-width:58vw!important}
+  .landing-shell .landing-header .menu-btn{width:46px!important;height:46px!important;min-width:46px!important;flex-shrink:0}
+  .landing-shell .access-section{width:auto!important;min-width:0!important;grid-template-columns:minmax(0,1fr)!important;margin-inline:16px!important}
+  .landing-shell .role-card{min-width:0!important;width:100%!important;grid-template-columns:44px minmax(0,1fr) 16px!important;padding:16px 12px!important;gap:8px!important}
+  .landing-shell .role-card .role-icon{width:44px!important;height:44px!important}
+  .landing-shell .highlight-card{width:auto!important;min-width:0!important;margin-inline:16px!important}
+  .landing-shell .payment-highlight{grid-template-columns:minmax(0,1fr)!important}
+  .landing-shell .payment-highlight>.payment-copy{min-width:0!important;width:100%!important;box-sizing:border-box!important;padding:20px 14px!important}
+  .landing-shell .payment-highlight h2,.landing-shell .payment-highlight p{overflow-wrap:anywhere}
+  .landing-shell .payment-highlight .partner-row{grid-template-columns:minmax(0,1fr)!important;min-width:0}
+  .landing-shell .payment-highlight .webpay-brand{flex-wrap:wrap!important;white-space:normal!important}
+  .landing-shell .payment-highlight .secure-pill{width:100%!important;white-space:normal!important}
+  .landing-shell .whatsapp-highlight{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;padding:18px 14px 0!important}
+  .landing-shell .whatsapp-highlight>div{min-width:0!important;width:auto!important}
+  .landing-shell .whatsapp-highlight .whatsapp-icon{width:48px!important;height:48px!important}
+  .landing-shell .whatsapp-highlight h2,.landing-shell .whatsapp-highlight p{overflow-wrap:anywhere}
+  .landing-shell .mx-market-primary{font-size:14px!important;padding-inline:12px!important}
+}
