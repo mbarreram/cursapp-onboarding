@@ -1,0 +1,134 @@
+const $ = id => document.getElementById(id);
+const panel=$('panel'), content=$('content'), notice=$('notice');
+const config=window.CURSAPP_SUPABASE;
+const inviteValue=new URLSearchParams(location.hash.slice(1)).get('invite');
+let invitation=/^[0-9a-f]{64}$/.test(inviteValue||'')?inviteValue:null;
+if (invitation) history.replaceState(null,'',location.pathname+location.search);
+const resetMode=new URLSearchParams(location.search).get('mode')==='recover';
+let client, account, context, factor, challenge, recoveryVerified=false, busy=false;
+const roles={super_admin:'Súper Administrador',legacy_admin:'Administrador anterior',operaciones:'Subadministrador · Operaciones',finanzas:'Finanzas',soporte:'Soporte',agente:'Agente'};
+function e(tag,text,cls){const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x;}
+function view(title,desc){$('title').textContent=title;$('description').textContent=desc;content.replaceChildren();notice.hidden=true;panel.setAttribute('aria-busy','false');}
+function message(text,error=false){notice.textContent=text;notice.dataset.error=String(error);notice.hidden=false;}
+function locked(fn){return async event=>{event?.preventDefault();if(busy)return;busy=true;panel.setAttribute('aria-busy','true');for(const b of content.querySelectorAll('button'))b.disabled=true;try{await fn();}catch(err){message(err?.message||'No se pudo completar la operación.',true);}finally{busy=false;panel.setAttribute('aria-busy','false');for(const b of content.querySelectorAll('button'))b.disabled=false;}};}
+function button(text,fn,cls=''){const b=e('button',text,cls);b.type='button';b.addEventListener('click',locked(fn));return b;}
+function actions(...children){const a=e('div',null,'actions');a.append(...children);content.append(a);}
+function link(text,href){const a=e('a',text,'button secondary');a.href=href;return a;}
+function form(fields,label,fn){const f=e('form');const inputs={};for(const field of fields){const l=e('label',field.label);let x;if(field.options){x=e('select');for(const [value,name] of field.options){const o=e('option',name);o.value=value;x.append(o);}}else{x=e('input');x.type=field.type||'text';if(field.autocomplete)x.autocomplete=field.autocomplete;if(field.inputmode)x.inputMode=field.inputmode;if(field.pattern)x.pattern=field.pattern;if(field.minlength)x.minLength=field.minlength;if(field.maxlength)x.maxLength=field.maxlength;if(field.value)x.value=field.value;if(field.readonly)x.readOnly=true;}x.required=field.required!==false;x.name=field.name;inputs[field.name]=x;l.append(x);f.append(l);}
+ const b=e('button',label);b.type='submit';f.append(b);f.addEventListener('submit',locked(async()=>{const data=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));await fn(data,inputs);}));content.append(f);return inputs;}
+const email=(name='email',label='Correo de acceso')=>({name,label,type:'email',autocomplete:'email',maxlength:254});
+const password=(name='password',label='Contraseña',isNew=false)=>({name,label,type:'password',autocomplete:isNew?'new-password':'current-password',minlength:isNew?12:undefined,maxlength:128});
+const newPasswords=[password('password','Nueva contraseña (mínimo 12 caracteres)',true),password('repeat','Repetir contraseña',true)];
+function validatePasswords(d){if(d.password.length<12||d.password!==d.repeat)throw Error('Las contraseñas deben coincidir y tener al menos 12 caracteres.');}
+async function unwrap(p){const r=await p;if(r.error)throw Error(r.error.message||'No se pudo completar la solicitud.');return r.data;}
+async function rpc(name,args={}){return unwrap(client.rpc('mx_admin_'+name,args));}
+async function mail(body){const result=await unwrap(client.functions.invoke('admin-security',{body}));if(!result?.ok)throw Error('No se pudo confirmar el envío. Reintenta más tarde.');return result;}
+function clearLegacy(){try{localStorage.removeItem(config.authSessionKey);localStorage.removeItem('cursapp_session_v1');}catch(_){}}
+async function signout(){await client.auth.signOut({scope:'local'});clearLegacy();account=null;context=null;factor=null;challenge=null;recoveryVerified=false;login();}
+function login(create=false){
+ view(create?'Crear cuenta administrativa':'Iniciar sesión',invitation?'Invitación privada. Ingresa el correo exacto al que fue enviada.':'Usa tu cuenta administrativa. El acceso se verificará en dos pasos.');
+ form([email(),...(create?newPasswords:[password()])],create?'Crear cuenta':'Continuar',async d=>{
+   if(create){validatePasswords(d);const r=await unwrap(client.auth.signUp({email:d.email.trim(),password:d.password,options:{emailRedirectTo:location.origin+location.pathname}}));if(!r.session){view('Confirma tu correo','Revisa el mensaje de confirmación y luego abre nuevamente el enlace original de invitación.');actions(button('Volver a iniciar sesión',()=>login(),'secondary'));return;}}
+   else await unwrap(client.auth.signInWithPassword({email:d.email.trim(),password:d.password}));
+   clearLegacy();await start();
+ });
+ actions(...(invitation?[button(create?'Ya tengo cuenta':'Crear cuenta',()=>login(!create),'secondary')]:[]),button('Olvidé mi contraseña',forgot,'link'));
+}
+function forgot(){view('Recuperar contraseña','Enviaremos las instrucciones al correo de acceso. Tus permisos permanecerán bloqueados hasta verificar el teléfono y el correo de rescate.');form([email()],'Enviar instrucciones',async d=>{await unwrap(client.auth.resetPasswordForEmail(d.email.trim(),{redirectTo:location.origin+location.pathname+'?mode=recover'}));message('Si la cuenta puede recuperarse, recibirás las instrucciones por correo.');});actions(button('Volver',()=>login(),'secondary'));}
+async function start(){
+ account=(await unwrap(client.auth.getUser())).user;clearLegacy();
+ if(!account){login();return;}
+ if(invitation){
+   context=await rpc('claim',{p_token:invitation});
+   recoveryVerified=false;otp('invite');return;
+ }
+ context=await rpc('status');
+ if(context.role==='legacy_admin'){view('Administrador actual','El acceso anterior permanece disponible durante la transición.');actions(link('Abrir consola','/admin-console/admin.html'),button('Cerrar sesión',signout,'secondary'));return;}
+ if(context.role==='none'){view('Sin acceso administrativo','Esta cuenta no tiene permisos activos. Si tienes una invitación, abre su enlace original.');actions(button('Cambiar cuenta',signout,'secondary'));return;}
+ if(resetMode){otp('reset');return;}
+ if(context.authorized){await dashboard();return;}
+ otp('login');
+}
+function otp(next){
+ view('Verifica tu teléfono','Te enviaremos un código SMS al número autorizado para esta cuenta.');
+ content.append(e('div',roles[context.role]+' · '+context.phone,'context'));
+ actions(button('Enviar código SMS',async()=>{
+   factor=context.factor_id;
+   if(!factor){const enrollment=await unwrap(client.auth.mfa.enroll({factorType:'phone',friendlyName:'MiCursoX Admin',phone:context.phone}));factor=enrollment.id;context.factor_id=factor;}
+   challenge=(await unwrap(client.auth.mfa.challenge({factorId:factor,channel:'sms'}))).id;
+   otpCode(next);
+ }),button('Cambiar cuenta',signout,'secondary'));
+}
+function otpCode(next){
+ view('Código de seguridad','Ingresa el código recibido en tu teléfono autorizado.');
+ form([{name:'otp',label:'Código SMS',autocomplete:'one-time-code',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:6}],'Verificar',async d=>{
+   await unwrap(client.auth.mfa.verify({factorId:factor,challengeId:challenge,code:d.otp}));clearLegacy();
+   if(next==='invite'){recoveryPage('invite');return;}
+   if(next==='change'||next==='reset'){changePassword();return;}
+   if(next==='finish'){await finishRecovery();return;}
+   context=await rpc('status');
+   if(context.authorized)await dashboard();else if(context.needs_recovery)recoveryPage('rebind');else throw Error('El teléfono de esta sesión no coincide con el autorizado o el acceso fue revocado.');
+ });
+ actions(button('Solicitar otro código',()=>otp(next),'secondary'),button('Cambiar cuenta',signout,'link'));
+}
+function recoveryPage(kind){
+ view('Verifica el correo de rescate','Completa el segundo mecanismo de recuperación. El código es de un solo uso y vence en 10 minutos.');
+ if(context.recovery_email)content.append(e('div',context.recovery_email,'context'));
+ actions(button('Enviar código al correo de rescate',async()=>{await mail({action:'recovery',invite_token:kind==='invite'?invitation:null});recoveryVerified=false;message('Envío confirmado. Revisa tu correo de rescate.');}));
+ form([{name:'code',label:'Código de rescate',autocomplete:'off',maxlength:64,pattern:'[0-9a-fA-F]{64}'}],'Confirmar correo y activar',async d=>{
+   if(!recoveryVerified){if(await rpc('verify_recovery',{p_code:d.code.trim().toLowerCase()})!==true)throw Error('Código inválido, vencido o utilizado. Solicita otro.');recoveryVerified=true;}
+   await finishRecovery(kind);
+ });
+ actions(button('Renovar verificación SMS',()=>otp('finish'),'secondary'),button('Cerrar sesión',signout,'link'));
+}
+async function finishRecovery(kind=invitation?'invite':'rebind'){
+ if(!recoveryVerified){recoveryPage(kind);return;}
+ if(kind==='invite'){await rpc('activate',{p_token:invitation});invitation=null;}else await rpc('rebind_password');
+ recoveryVerified=false;context=await rpc('status');
+ if(!context.authorized)throw Error('No se pudo confirmar el acceso. Vuelve a verificar.');
+ if(resetMode)history.replaceState(null,'',location.pathname);
+ await dashboard();
+}
+function requestChange(){
+ view('Cambiar contraseña','Por seguridad, confirma primero tu contraseña actual y el código SMS.');
+ form([password('current','Contraseña actual')],'Continuar',async d=>{
+   await unwrap(client.auth.signInWithPassword({email:account.email,password:d.current}));clearLegacy();context=await rpc('status');otp('change');
+ });actions(button('Volver',dashboard,'secondary'));
+}
+function changePassword(){
+ view('Nueva contraseña','Después de actualizarla, verifica de nuevo el teléfono y el correo de rescate para recuperar los permisos.');
+ form(newPasswords,'Actualizar contraseña',async d=>{
+   validatePasswords(d);await unwrap(client.auth.updateUser({password:d.password}));clearLegacy();context=await rpc('status');recoveryVerified=false;otp('login');
+ });
+ actions(button('Cancelar',signout,'secondary'));
+}
+async function dashboard(){
+ context=await rpc('status');
+ if(!context.authorized){otp('login');return;}
+ view('Seguridad y accesos','Tu identidad administrativa está verificada.');
+ content.append(e('div',roles[context.role]||context.role,'context'));
+ if(context.role==='super_admin'){
+   actions(link('Abrir consola administrativa','/admin-console/admin.html'));
+   content.append(e('h2','Invitar colaborador'));
+   form([email(),email('recovery','Correo de rescate distinto al principal'),{name:'phone',label:'Celular autorizado (ej. +569…) ',type:'tel',autocomplete:'tel',pattern:'\\+[1-9][0-9]{7,14}'},{name:'role',label:'Permiso',options:Object.entries(roles).filter(([k])=>!['legacy_admin','super_admin'].includes(k))},{name:'agent_id',label:'ID de agente registrado (solo si corresponde)',required:false}], 'Enviar invitación',async d=>{
+     if(d.email.toLowerCase()===d.recovery.toLowerCase())throw Error('Utiliza un correo de rescate distinto.');
+     if(d.role==='agente'&&!d.agent_id.trim())throw Error('Indica el ID del agente registrado.');
+     await mail({action:'delegate',email:d.email,recovery_email:d.recovery,phone:d.phone,role:d.role,agent_id:d.role==='agente'?d.agent_id.trim():null});message('Invitación enviada.');
+   });
+   content.append(e('h2','Colaboradores'));
+   const entries=await rpc('list_delegates');
+   if(!entries.length)content.append(e('p','Aún no hay colaboradores activos.'));
+   for(const a of entries){const row=e('div',null,'entry');const info=e('div',a.email);info.append(e('small',(roles[a.role]||a.role)+' · '+(a.active?'Activo':'Revocado')));row.append(info);if(a.active)row.append(button('Revocar',async()=>{if(!confirm('¿Revocar los permisos de esta cuenta?'))return;if(await rpc('revoke_delegate',{p_user:a.user_id})!==true)throw Error('El permiso ya no está activo.');await dashboard();message('Permiso revocado.');},'danger'));content.append(row);}
+   actions(button('Renovar OTP para gestionar permisos',()=>otp('login'),'secondary'));
+ }else{
+   content.append(e('p','Tu permiso ha sido registrado. El acceso a los módulos específicos se habilitará por separado; esta cuenta no tiene acceso a la consola global.'));
+ }
+ actions(button('Cambiar contraseña',requestChange,'secondary'),button('Cerrar sesión',signout,'link'));
+}
+try{
+ if(!config||!window.supabase?.createClient)throw Error('No se pudo iniciar la configuración de seguridad.');
+ client=window.supabase.createClient(config.url,config.publishableKey,{auth:{storageKey:config.sdkStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ window.cursappSupabase=client;
+ const session=(await unwrap(client.auth.getSession())).session;
+ if(session) await start();else login();
+}catch(_){view('No se pudo validar el acceso','Usa una cuenta autorizada y, si corresponde, el enlace vigente de tu invitación.');if(client)actions(button('Cambiar cuenta',signout,'secondary'),button('Reintentar',start));}

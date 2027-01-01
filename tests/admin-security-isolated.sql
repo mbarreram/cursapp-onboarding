@@ -1,0 +1,146 @@
+\set ON_ERROR_STOP on
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin;
+create schema auth;
+create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
+grant usage on schema auth to anon,authenticated,service_role;
+create table auth.users(id uuid primary key,email text,encrypted_password text,email_confirmed_at timestamptz,banned_until timestamptz);
+create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),factor_id uuid,aal text,not_after timestamptz);
+create table auth.mfa_factors(id uuid primary key,user_id uuid references auth.users(id),status text,factor_type text,phone text);
+create table auth.mfa_amr_claims(session_id uuid references auth.sessions(id),authentication_method text,updated_at timestamptz);
+create table public.admin_users(user_id uuid primary key references auth.users(id),role text not null default 'admin',active boolean not null default true,created_at timestamptz default now(),updated_at timestamptz default now());
+alter table public.admin_users enable row level security;
+create policy self_read on public.admin_users for select to authenticated using(user_id=auth.uid());
+grant select,insert,update,delete on public.admin_users to authenticated;
+create function public.is_admin() returns boolean language sql stable security definer as $$select exists(select 1 from public.admin_users where user_id=auth.uid() and active)$$;
+create table public.agentes(id uuid primary key,email text,estado text);
+create table public.agent_school_assignments(agent_id uuid references public.agentes(id),colegio_id uuid,active boolean);
+insert into auth.users values
+('00000000-0000-0000-0000-000000000001','old@example.invalid','old-fp',now(),null),
+('00000000-0000-0000-0000-000000000002','owner@example.invalid','owner-fp',now(),null),
+('00000000-0000-0000-0000-000000000003','staff@example.invalid','staff-fp',now(),null),
+('00000000-0000-0000-0000-000000000004','other@example.invalid','other-fp',now(),null),
+('00000000-0000-0000-0000-000000000005','agent@example.invalid','agent-fp',now(),null);
+insert into public.admin_users(user_id) values('00000000-0000-0000-0000-000000000001');
+insert into auth.mfa_factors values
+('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','verified','phone','+56911111111'),
+('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','verified','phone','+56922222222'),
+('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','verified','phone','+56999999999'),
+('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','verified','phone','+56955555555');
+insert into auth.sessions values
+('20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',null,'aal1',null),
+('20000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','aal2',null),
+('20000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','aal2',null),
+('20000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000004','aal2',null),
+('20000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000005','aal2',null);
+insert into auth.mfa_amr_claims select id,'mfa/phone',now() from auth.sessions where aal='aal2';
+insert into public.agentes values('30000000-0000-0000-0000-000000000005','agent@example.invalid','activo');
+insert into public.agent_school_assignments values('30000000-0000-0000-0000-000000000005','40000000-0000-0000-0000-000000000001',true);
+\ir ../supabase/migrations/20261231130000_super_admin_security_core.sql
+create function public.assert_test(ok boolean,msg text) returns void language plpgsql as $$begin if ok is not true then raise exception 'FAILED: %',msg; end if; raise notice 'PASS: %',msg;end$$;
+create function public.test_identity(n text,level text,session_n text) returns void language plpgsql as $$begin perform set_config('request.jwt.claims',jsonb_build_object('sub','00000000-0000-0000-0000-00000000000'||n,'aal',level,'session_id','20000000-0000-0000-0000-00000000000'||session_n)::text,false);end$$;
+create function public.expect_denied(q text,msg text) returns void language plpgsql as $$begin
+  begin execute q; exception when insufficient_privilege or unique_violation or invalid_parameter_value then raise notice 'PASS: %',msg; return; end;
+  raise exception 'EXPECTED DENIAL: %',msg;
+end$$;
+create temp table tokens(k text primary key,v text);
+grant all on tokens to authenticated,service_role;
+set role authenticated;
+select test_identity('1','aal1','1');
+select assert_test(is_admin(),'legacy remains before cutover');
+select expect_denied($$select mx_admin_issue_owner('x@example.invalid','y@example.invalid','+56911111111')$$,'ordinary account cannot bootstrap');
+select expect_denied($$select * from private.mx_admin_principals$$,'private principals inaccessible');
+select expect_denied($$update public.admin_users set role='super_admin'$$,'no direct privilege elevation');
+reset role;
+set role service_role;
+insert into tokens select 'owner',mx_admin_issue_owner('owner@example.invalid','rescue@example.invalid','+56911111111')->>'token';
+reset role;
+set role authenticated;
+select test_identity('4','aal1','4');
+select expect_denied($$select mx_admin_claim((select v from tokens where k='owner'))$$,'invite bound to verified primary email');
+select test_identity('2','aal1','2');
+select assert_test(mx_admin_claim((select v from tokens where k='owner'))->>'role'='super_admin','claim correct account');
+select assert_test(not is_admin(),'claim is not privilege');
+select expect_denied($$select mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',null)$$,'browser cannot obtain code');
+reset role;
+set role service_role;
+insert into tokens select 'owner-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',(select v from tokens where k='owner'))->>'code';
+select expect_denied($$select mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',(select v from tokens where k='owner'))$$,'recovery rate limit');
+reset role;
+set role authenticated;
+select assert_test(not mx_admin_verify_recovery('wrong'),'bad rescue code denied');
+select assert_test(mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue verified');
+select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'AAL1 cannot activate');
+select test_identity('2','aal2','4');
+select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'other phone denied');
+select test_identity('2','aal2','2');
+select assert_test((mx_admin_activate((select v from tokens where k='owner'))->>'active')::boolean,'owner activated with both proofs');
+select assert_test(is_admin(),'owner global admin');
+select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'invite replay denied');
+select assert_test(not mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue replay denied');
+select expect_denied($$select mx_admin_issue_delegate('x@example.invalid','y@example.invalid','+56911111111','super_admin',null)$$,'cannot mint second owner');
+insert into tokens select 'staff',mx_admin_issue_delegate('staff@example.invalid','staffrescue@example.invalid','+56922222222','soporte',null)->>'token';
+insert into tokens select 'agent',mx_admin_issue_delegate('agent@example.invalid','agentrescue@example.invalid','+56955555555','agente','30000000-0000-0000-0000-000000000005')->>'token';
+reset role;
+set role service_role;
+select expect_denied($$select mx_admin_issue_owner('new@example.invalid','rescue2@example.invalid','+56911111111')$$,'no second bootstrap');
+insert into tokens select 'staff-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000003',(select v from tokens where k='staff'))->>'code';
+insert into tokens select 'agent-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000005',(select v from tokens where k='agent'))->>'code';
+reset role;
+set role authenticated;
+select test_identity('3','aal2','3');
+select assert_test(mx_admin_verify_recovery((select v from tokens where k='staff-code')),'support rescue verified');
+select assert_test((mx_admin_activate((select v from tokens where k='staff'))->>'active')::boolean,'support activated');
+select assert_test(not is_admin(),'support no global admin');
+select assert_test(mx_admin_has_capability('support'),'support only');
+select assert_test(not mx_admin_has_capability('finance_read'),'support no finance');
+select expect_denied($$select mx_admin_list_delegates()$$,'support no manage access');
+select test_identity('5','aal2','5');
+select assert_test(mx_admin_verify_recovery((select v from tokens where k='agent-code')),'agent rescue verified');
+select assert_test((mx_admin_activate((select v from tokens where k='agent'))->>'active')::boolean,'agent activated');
+select assert_test(mx_admin_has_capability('agent_school','40000000-0000-0000-0000-000000000001'),'agent assigned school');
+select assert_test(not mx_admin_has_capability('agent_school','40000000-0000-0000-0000-000000000002'),'agent other school denied');
+select assert_test(not is_admin(),'agent no global admin');
+select test_identity('2','aal2','2');
+select assert_test(mx_admin_revoke_delegate('00000000-0000-0000-0000-000000000003'),'revoke support');
+select test_identity('3','aal2','3');
+select assert_test(not mx_admin_has_capability('support'),'revocation immediate');
+select test_identity('2','aal1','2');
+select assert_test(not is_admin(),'owner AAL1 denied');
+select assert_test((select count(*) from admin_users)=0,'direct row policy enforces MFA');
+reset role;
+update auth.users set encrypted_password='changed-fp' where id='00000000-0000-0000-0000-000000000002';
+update private.mx_admin_recovery_challenges set sent_at=now()-interval '61 seconds' where user_id='00000000-0000-0000-0000-000000000002';
+set role authenticated;
+select test_identity('2','aal2','2');
+select assert_test(not is_admin(),'direct password change disables access');
+select expect_denied($$select mx_admin_rebind_password()$$,'new rescue proof required');
+reset role;
+set role service_role;
+insert into tokens select 'new-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',null)->>'code';
+reset role;
+set role authenticated;
+select assert_test(mx_admin_verify_recovery((select v from tokens where k='new-code')),'new rescue verified');
+select assert_test(mx_admin_rebind_password(),'password reactivation');
+select assert_test(is_admin(),'owner restored');
+reset role;
+update auth.mfa_amr_claims set updated_at=now()-interval '6 minutes' where session_id='20000000-0000-0000-0000-000000000002';
+set role authenticated;
+select expect_denied($$select mx_admin_cutover()$$,'cutover requires recent OTP');
+reset role;
+update auth.mfa_amr_claims set updated_at=now() where session_id='20000000-0000-0000-0000-000000000002';
+set role authenticated;
+select assert_test(mx_admin_cutover(),'explicit cutover with fresh OTP');
+select test_identity('1','aal1','1');
+select assert_test(not is_admin(),'old administrator denied after cutover');
+reset role;
+select assert_test((select count(*) from auth.users)=5,'all identities preserved');
+delete from auth.mfa_amr_claims where session_id='20000000-0000-0000-0000-000000000002';
+delete from auth.sessions where id='20000000-0000-0000-0000-000000000002';
+set role authenticated;
+select test_identity('2','aal2','2');
+select assert_test(not is_admin(),'revoked session denied despite JWT');
+reset role;
+select 'ADMIN SECURITY TESTS PASSED' as result;

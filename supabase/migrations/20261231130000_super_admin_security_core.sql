@@ -1,0 +1,432 @@
+-- Candidate. Do not apply until Auth phone MFA, mail, UI and full admin API
+-- inventory have been tested. No existing administrator or account is deleted.
+begin;
+create schema if not exists private;
+create schema admin_security_api;
+revoke all on schema admin_security_api from public, anon, authenticated, service_role;
+grant usage on schema admin_security_api to authenticated,service_role;
+
+create table private.mx_admin_transition (
+  singleton boolean primary key default true check(singleton),
+  completed_at timestamptz, completed_by uuid,
+  check((completed_at is null)=(completed_by is null))
+);
+insert into private.mx_admin_transition(singleton) values(true);
+
+create table private.mx_admin_principals (
+  user_id uuid primary key references auth.users(id) on delete restrict,
+  role text not null check(role in ('super_admin','operaciones','finanzas','soporte','agente')),
+  primary_email text not null,
+  recovery_email text not null,
+  phone text not null check(phone ~ '^\+[1-9][0-9]{7,14}$'),
+  password_fingerprint bytea not null check(octet_length(password_fingerprint)=32),
+  active boolean not null default true,
+  created_by uuid,
+  created_at timestamptz not null default clock_timestamp(),
+  revoked_at timestamptz,
+  agent_id uuid references public.agentes(id) on delete restrict,
+  check((role='agente')=(agent_id is not null)),
+  check(primary_email<>recovery_email)
+);
+create unique index mx_admin_single_owner on private.mx_admin_principals(role) where role='super_admin' and active;
+
+create table private.mx_admin_invitations (
+  id uuid primary key default gen_random_uuid(),
+  token_hash bytea not null unique,
+  primary_email text not null,
+  recovery_email text not null,
+  phone text not null check(phone ~ '^\+[1-9][0-9]{7,14}$'),
+  role text not null check(role in ('super_admin','operaciones','finanzas','soporte','agente')),
+  agent_id uuid references public.agentes(id) on delete restrict,
+  issued_by uuid,
+  issued_at timestamptz not null default clock_timestamp(),
+  expires_at timestamptz not null default(clock_timestamp()+interval '48 hours'),
+  claimed_by uuid,
+  accepted_at timestamptz,
+  cancelled_at timestamptz,
+  check((role='agente')=(agent_id is not null)),
+  check(primary_email<>recovery_email),
+  check(accepted_at is null or (claimed_by is not null and cancelled_at is null))
+);
+create unique index mx_admin_invited_email on private.mx_admin_invitations(primary_email)
+  where accepted_at is null and cancelled_at is null;
+
+create table private.mx_admin_recovery_challenges (
+  user_id uuid primary key references auth.users(id) on delete restrict,
+  invitation_id uuid references private.mx_admin_invitations(id) on delete restrict,
+  token_hash bytea not null check(octet_length(token_hash)=32),
+  password_fingerprint bytea not null,
+  sent_at timestamptz not null,
+  expires_at timestamptz not null,
+  hour_start timestamptz not null,
+  send_count int not null check(send_count between 1 and 5),
+  failures int not null default 0 check(failures between 0 and 5),
+  verified_at timestamptz,
+  verified_session_id uuid,
+  consumed_at timestamptz
+);
+create table private.mx_admin_security_events (
+  id bigint generated always as identity primary key,
+  actor_id uuid,
+  subject_id uuid,
+  event_type text not null,
+  created_at timestamptz not null default clock_timestamp(),
+  invitation_id uuid
+);
+alter table private.mx_admin_transition enable row level security;
+alter table private.mx_admin_principals enable row level security;
+alter table private.mx_admin_invitations enable row level security;
+alter table private.mx_admin_recovery_challenges enable row level security;
+alter table private.mx_admin_security_events enable row level security;
+revoke all on private.mx_admin_transition,private.mx_admin_principals,private.mx_admin_invitations,
+ private.mx_admin_recovery_challenges,private.mx_admin_security_events from public,anon,authenticated,service_role;
+revoke all on sequence private.mx_admin_security_events_id_seq from public,anon,authenticated,service_role;
+
+create function private.mx_admin_hash(p_value text)
+returns bytea language sql immutable strict set search_path='' as $$
+  select sha256(convert_to(p_value,'UTF8'));
+$$;
+-- No JWT metadata-based role, no client-supplied identity, and no secret
+-- returned by this helper. AAL2 must be backed by the live Auth session and the
+-- specific verified phone factor pinned to the invitation/principal.
+create function private.mx_admin_phone_session(p_phone text, p_recent boolean default false)
+returns boolean language sql stable security definer set search_path='' as $$
+  select coalesce(auth.jwt()->>'aal'='aal2',false)
+    and exists (
+      select 1 from auth.sessions s join auth.mfa_factors f on f.id=s.factor_id and f.user_id=s.user_id
+      where s.id::text=auth.jwt()->>'session_id' and s.user_id=auth.uid()
+        and s.aal::text='aal2' and (s.not_after is null or s.not_after>statement_timestamp())
+        and f.status::text='verified' and f.factor_type::text='phone' and f.phone=p_phone
+        and (not p_recent or exists (
+          select 1 from auth.mfa_amr_claims a where a.session_id=s.id
+            and a.authentication_method='mfa/phone'
+            and a.updated_at>=statement_timestamp()-interval '5 minutes'
+        ))
+    );
+$$;
+create function private.mx_admin_principal_valid(p_recent boolean default false)
+returns boolean language sql stable security definer set search_path='' as $$
+  select exists(
+    select 1 from private.mx_admin_principals a join auth.users u on u.id=a.user_id
+    where a.user_id=auth.uid() and a.active and u.email_confirmed_at is not null
+      and lower(u.email)=a.primary_email
+      and (u.banned_until is null or u.banned_until<=statement_timestamp())
+      and a.password_fingerprint=private.mx_admin_hash(nullif(u.encrypted_password,''))
+      and private.mx_admin_phone_session(a.phone,p_recent)
+  );
+$$;
+create function private.mx_admin_owner(p_recent boolean default false)
+returns boolean language sql stable security definer set search_path='' as $$
+  select private.mx_admin_principal_valid(p_recent) and exists(
+    select 1 from private.mx_admin_principals a where a.user_id=auth.uid() and a.role='super_admin' and a.active);
+$$;
+
+-- Preserve the historic global permission until the new owner explicitly cuts
+-- over. Delegated roles NEVER receive a row in admin_users; their capabilities
+-- may be consumed only by individually scoped future APIs.
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path='' as $$
+  select (private.mx_admin_owner(false) and exists(
+    select 1 from public.admin_users a where a.user_id=auth.uid() and a.role='super_admin' and a.active))
+    or (not exists(select 1 from private.mx_admin_transition where completed_at is not null)
+      and exists(select 1 from public.admin_users a where a.user_id=auth.uid() and a.active and a.role='admin'));
+$$;
+revoke all on function public.is_admin() from public,anon;
+grant execute on function public.is_admin() to authenticated;
+-- Covers legacy policies referencing admin_users directly rather than is_admin().
+create policy mx_admin_users_mfa_gate on public.admin_users as restrictive for select to authenticated
+  using (user_id=auth.uid() and public.is_admin());
+revoke insert,update,delete,truncate on public.admin_users from public,anon,authenticated;
+
+create function private.mx_admin_new_invitation(p_email text,p_recovery text,p_phone text,p_role text,p_agent uuid,p_actor uuid)
+returns jsonb language plpgsql set search_path='' as $$
+declare email text:=lower(btrim(p_email)); rescue text:=lower(btrim(p_recovery)); tok text; inv uuid;
+begin
+  if email is null or rescue is null or length(email)>254 or length(rescue)>254 or email=rescue
+     or email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+     or rescue !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+     or p_phone is null or p_phone !~ '^\+[1-9][0-9]{7,14}$'
+     or p_role is null or p_role not in ('super_admin','operaciones','finanzas','soporte','agente')
+     or ((p_role='agente')<>(p_agent is not null)) then
+    raise exception 'Datos de invitación inválidos.' using errcode='22023';
+  end if;
+  -- Serialize all invitations (including the one-time bootstrap).
+  perform 1 from private.mx_admin_transition where singleton for update;
+  if p_role='super_admin' and (p_actor is not null or exists(
+    select 1 from private.mx_admin_principals where role='super_admin' and active)) then
+    raise exception 'Ya existe un Súper Administrador.' using errcode='23505';
+  end if;
+  if exists(select 1 from auth.users u join public.admin_users a on a.user_id=u.id where lower(u.email)=email and a.active)
+    or exists(select 1 from private.mx_admin_principals where primary_email=email and active) then
+    raise exception 'Utiliza una cuenta administrativa nueva y separada.' using errcode='23505';
+  end if;
+  if p_agent is not null and not exists(select 1 from public.agentes a where a.id=p_agent and lower(a.email)=email and lower(a.estado)='activo') then
+    raise exception 'Agente activo no asociado al correo.' using errcode='22023';
+  end if;
+  update private.mx_admin_invitations set cancelled_at=clock_timestamp()
+    where accepted_at is null and cancelled_at is null
+    and (primary_email=email or (p_role='super_admin' and role='super_admin'));
+  tok:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
+  insert into private.mx_admin_invitations(token_hash,primary_email,recovery_email,phone,role,agent_id,issued_by)
+    values(private.mx_admin_hash(tok),email,rescue,p_phone,p_role,p_agent,p_actor) returning id into inv;
+  insert into private.mx_admin_security_events(actor_id,event_type,invitation_id)
+    values(p_actor,'invitation_issued',inv);
+  return jsonb_build_object('invitation_id',inv,'email',email,'token',tok);
+end;
+$$;
+create function admin_security_api.issue_owner(p_email text,p_recovery text,p_phone text)
+returns jsonb language sql security definer set search_path='' as $$
+  select private.mx_admin_new_invitation(p_email,p_recovery,p_phone,'super_admin',null,null);
+$$;
+create function admin_security_api.issue_delegate(p_email text,p_recovery text,p_phone text,p_role text,p_agent uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+  if not private.mx_admin_owner(true) or p_role is null or p_role='super_admin' then
+    raise exception 'Acceso denegado o requiere OTP reciente.' using errcode='42501';
+  end if;
+  return private.mx_admin_new_invitation(p_email,p_recovery,p_phone,p_role,p_agent,auth.uid());
+end;
+$$;
+create function private.mx_admin_claimed_invitation(p_token text,p_user uuid)
+returns private.mx_admin_invitations language plpgsql set search_path='' as $$
+declare i private.mx_admin_invitations%rowtype;
+begin
+  select * into i from private.mx_admin_invitations where token_hash=private.mx_admin_hash(p_token)
+    and accepted_at is null and cancelled_at is null and expires_at>clock_timestamp() for update;
+  if not found or (i.claimed_by is not null and i.claimed_by<>p_user) or not exists(
+    select 1 from auth.users u where u.id=p_user and u.email_confirmed_at is not null
+    and lower(u.email)=i.primary_email and nullif(u.encrypted_password,'') is not null
+    and (u.banned_until is null or u.banned_until<=clock_timestamp())) then
+    raise exception 'Invitación no disponible para esta cuenta.' using errcode='42501';
+  end if;
+  update private.mx_admin_invitations set claimed_by=p_user where id=i.id;
+  return i;
+end;
+$$;
+create function admin_security_api.claim(p_token text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare i private.mx_admin_invitations := private.mx_admin_claimed_invitation(p_token,auth.uid());
+begin
+  return jsonb_build_object('role',i.role,'primary_email',i.primary_email,'phone',i.phone,'recovery_email',i.recovery_email, 'factor_id',(select f.id from auth.mfa_factors f where f.user_id=auth.uid() and f.factor_type::text='phone' and f.phone=i.phone order by (f.status::text='verified') desc limit 1));
+end;
+$$;
+
+-- Only the trusted email worker receives the code and address. Browser receives
+-- success/failure only. Rate limit state is durable and codes are hashed.
+create function admin_security_api.issue_recovery(p_user uuid,p_invite_token text default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare i private.mx_admin_invitations%rowtype;
+declare a private.mx_admin_principals%rowtype;
+declare previous private.mx_admin_recovery_challenges%rowtype;
+declare rescue text; fingerprint bytea; tok text; sent timestamptz:=clock_timestamp();
+declare hour_start timestamptz; sends int;
+begin
+  if p_invite_token is not null then
+    i:=private.mx_admin_claimed_invitation(p_invite_token,p_user); rescue:=i.recovery_email;
+  else
+    select * into a from private.mx_admin_principals where user_id=p_user and active for update;
+    if not found then raise exception 'Cuenta no disponible.' using errcode='42501'; end if;
+    if not exists(select 1 from auth.users u where u.id=p_user and lower(u.email)=a.primary_email and u.email_confirmed_at is not null) then
+      raise exception 'Cuenta no disponible.' using errcode='42501';
+    end if;
+    rescue:=a.recovery_email;
+  end if;
+  select private.mx_admin_hash(nullif(u.encrypted_password,'')) into fingerprint from auth.users u where u.id=p_user for update;
+  if fingerprint is null then raise exception 'Contraseña requerida.' using errcode='42501'; end if;
+  select * into previous from private.mx_admin_recovery_challenges where user_id=p_user for update;
+  if found and previous.sent_at>sent-interval '60 seconds' then raise exception 'Espera un minuto antes de reenviar.' using errcode='22023'; end if;
+  hour_start:=case when previous.hour_start>sent-interval '1 hour' then previous.hour_start else sent end;
+  sends:=case when previous.hour_start>sent-interval '1 hour' then previous.send_count+1 else 1 end;
+  if sends>5 then raise exception 'Límite de reenvíos alcanzado.' using errcode='22023'; end if;
+  tok:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
+  insert into private.mx_admin_recovery_challenges(user_id,invitation_id,token_hash,password_fingerprint,sent_at,expires_at,hour_start,send_count)
+    values(p_user,i.id,private.mx_admin_hash(tok),fingerprint,sent,sent+interval '10 minutes',hour_start,sends)
+    on conflict(user_id) do update set invitation_id=excluded.invitation_id, token_hash=excluded.token_hash,
+      password_fingerprint=excluded.password_fingerprint,sent_at=excluded.sent_at,expires_at=excluded.expires_at,
+      hour_start=excluded.hour_start,send_count=excluded.send_count,failures=0,verified_at=null,verified_session_id=null,consumed_at=null;
+  return jsonb_build_object('email',rescue,'code',tok);
+end;
+$$;
+create function admin_security_api.verify_recovery(p_code text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare c private.mx_admin_recovery_challenges%rowtype;
+begin
+  select * into c from private.mx_admin_recovery_challenges where user_id=auth.uid() for update;
+  if not found or c.expires_at<=clock_timestamp() or c.consumed_at is not null or c.verified_at is not null or c.failures>=5 then return false; end if;
+  if p_code is null or p_code !~ '^[0-9a-f]{64}$' or c.token_hash<>private.mx_admin_hash(p_code) then
+    update private.mx_admin_recovery_challenges set failures=failures+1 where user_id=auth.uid(); return false;
+  end if;
+  if not exists(select 1 from auth.sessions s where s.user_id=auth.uid() and s.id::text=auth.jwt()->>'session_id'
+    and (s.not_after is null or s.not_after>clock_timestamp())) then return false; end if;
+  update private.mx_admin_recovery_challenges set verified_at=clock_timestamp(),verified_session_id=(auth.jwt()->>'session_id')::uuid where user_id=auth.uid();
+  return true;
+end;
+$$;
+create function private.mx_admin_consume_recovery(p_invite uuid)
+returns bytea language plpgsql set search_path='' as $$
+declare fp bytea; c private.mx_admin_recovery_challenges%rowtype;
+begin
+  select private.mx_admin_hash(nullif(u.encrypted_password,'')) into fp from auth.users u where u.id=auth.uid() for update;
+  select * into c from private.mx_admin_recovery_challenges where user_id=auth.uid() for update;
+  if fp is null or not found or c.invitation_id is distinct from p_invite
+    or c.verified_at is null or c.verified_session_id::text is distinct from auth.jwt()->>'session_id' or c.expires_at<=clock_timestamp() or c.consumed_at is not null or c.password_fingerprint<>fp then
+    raise exception 'Verifica el correo de rescate para la contraseña actual.' using errcode='42501';
+  end if;
+  update private.mx_admin_recovery_challenges set consumed_at=clock_timestamp() where user_id=auth.uid();
+  return fp;
+end;
+$$;
+create function admin_security_api.activate(p_token text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare i private.mx_admin_invitations%rowtype; fp bytea;
+begin
+  perform 1 from private.mx_admin_transition where singleton for update;
+  i:=private.mx_admin_claimed_invitation(p_token,auth.uid());
+  if not private.mx_admin_phone_session(i.phone,true) then
+    raise exception 'Verifica el OTP del teléfono preautorizado.' using errcode='42501';
+  end if;
+  if i.role='super_admin' and exists(select 1 from private.mx_admin_principals where role='super_admin' and active) then
+    raise exception 'Ya existe un Súper Administrador.' using errcode='23505';
+  end if;
+  fp:=private.mx_admin_consume_recovery(i.id);
+  insert into private.mx_admin_principals(user_id,role,primary_email,recovery_email,phone,password_fingerprint,created_by,agent_id)
+    values(auth.uid(),i.role,i.primary_email,i.recovery_email,i.phone,fp,i.issued_by,i.agent_id)
+    on conflict(user_id) do update set role=excluded.role,primary_email=excluded.primary_email,recovery_email=excluded.recovery_email,
+      phone=excluded.phone,password_fingerprint=excluded.password_fingerprint,created_by=excluded.created_by,agent_id=excluded.agent_id,
+      active=true,revoked_at=null,created_at=clock_timestamp()
+    where not private.mx_admin_principals.active and private.mx_admin_principals.role<>'super_admin';
+  if not found then raise exception 'La cuenta ya tiene un permiso activo.' using errcode='23505'; end if;
+  if i.role='super_admin' then
+    insert into public.admin_users(user_id,role,active) values(auth.uid(),'super_admin',true);
+  end if;
+  update private.mx_admin_invitations set accepted_at=clock_timestamp() where id=i.id;
+  insert into private.mx_admin_security_events(actor_id,subject_id,event_type,invitation_id)
+    values(auth.uid(),auth.uid(),'principal_activated',i.id);
+  return jsonb_build_object('role',i.role,'active',true);
+end;
+$$;
+-- Any password change via Auth (even outside the page) invalidates the stored
+-- fingerprint and admin permission. Reactivation requires BOTH rescue email
+-- and the original verified phone factor, with a recent challenge.
+create function admin_security_api.rebind_password()
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a private.mx_admin_principals%rowtype; fp bytea;
+begin
+  select * into a from private.mx_admin_principals where user_id=auth.uid() and active for update;
+  if not found or not private.mx_admin_phone_session(a.phone,true)
+    or not exists(select 1 from auth.users u where u.id=auth.uid() and lower(u.email)=a.primary_email and u.email_confirmed_at is not null) then
+    raise exception 'Verifica el teléfono y la cuenta original.' using errcode='42501';
+  end if;
+  fp:=private.mx_admin_consume_recovery(null);
+  update private.mx_admin_principals set password_fingerprint=fp where user_id=auth.uid();
+  insert into private.mx_admin_security_events(actor_id,subject_id,event_type) values(auth.uid(),auth.uid(),'password_reverified');
+  return true;
+end;
+$$;
+create function admin_security_api.status()
+returns jsonb language sql stable security definer set search_path='' as $$
+  select jsonb_build_object('role',coalesce(
+    (select a.role from private.mx_admin_principals a where a.user_id=auth.uid() and a.active),
+    case when public.is_admin() then 'legacy_admin' else 'none' end),
+    'authorized',private.mx_admin_principal_valid(false),'global_admin',public.is_admin(),
+    'transition_completed',exists(select 1 from private.mx_admin_transition where completed_at is not null),
+    'phone', (select a.phone from private.mx_admin_principals a where a.user_id=auth.uid() and a.active),
+    'factor_id',(select f.id from auth.mfa_factors f join private.mx_admin_principals a on a.user_id=f.user_id and a.phone=f.phone
+      where f.user_id=auth.uid() and a.active and f.factor_type::text='phone' order by (f.status::text='verified') desc limit 1),
+    'needs_recovery',exists(select 1 from private.mx_admin_principals a join auth.users u on u.id=a.user_id
+      where a.user_id=auth.uid() and a.active and a.password_fingerprint is distinct from private.mx_admin_hash(nullif(u.encrypted_password,''))));
+$$;
+create function admin_security_api.cutover()
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  if not private.mx_admin_owner(true) or not public.is_admin() then raise exception 'Requiere Súper Administrador y OTP reciente.' using errcode='42501'; end if;
+  perform 1 from private.mx_admin_transition where singleton for update;
+  if not exists(select 1 from private.mx_admin_transition where completed_at is not null) then
+    update private.mx_admin_transition set completed_at=clock_timestamp(),completed_by=auth.uid() where singleton;
+    update public.admin_users set active=false,updated_at=clock_timestamp() where user_id<>auth.uid() and active;
+    insert into private.mx_admin_security_events(actor_id,event_type) values(auth.uid(),'legacy_cutover');
+  end if;
+  return true;
+end;
+$$;
+create function admin_security_api.revoke_delegate(p_user uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  if not private.mx_admin_owner(true) then raise exception 'Requiere Súper Administrador y OTP reciente.' using errcode='42501'; end if;
+  update private.mx_admin_principals set active=false,revoked_at=clock_timestamp()
+    where user_id=p_user and role<>'super_admin' and active;
+  if not found then return false; end if;
+  insert into private.mx_admin_security_events(actor_id,subject_id,event_type) values(auth.uid(),p_user,'delegate_revoked');
+  return true;
+end;
+$$;
+create function admin_security_api.list_delegates()
+returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+  if not private.mx_admin_owner(false) then raise exception 'Acceso denegado.' using errcode='42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('user_id',a.user_id,'email',a.primary_email,'role',a.role,'active',a.active,'agent_id',a.agent_id) order by a.created_at)
+    from private.mx_admin_principals a where a.role<>'super_admin'),'[]'::jsonb);
+end;
+$$;
+-- Capability contract for future scoped APIs; no delegate obtains global admin.
+create function admin_security_api.has_capability(p_capability text,p_school uuid default null)
+returns boolean language sql stable security definer set search_path='' as $$
+  select private.mx_admin_principal_valid(false) and exists(
+    select 1 from private.mx_admin_principals a where a.user_id=auth.uid() and a.active
+    and p_capability in ('operations','finance_read','support','agent_school','manage_access')
+    and (a.role='super_admin' or (a.role='operaciones' and p_capability='operations')
+      or (a.role='finanzas' and p_capability='finance_read')
+      or (a.role='soporte' and p_capability='support')
+      or (a.role='agente' and p_capability='agent_school' and p_school is not null and exists(
+        select 1 from public.agent_school_assignments x join public.agentes g on g.id=x.agent_id
+        where x.agent_id=a.agent_id and x.colegio_id=p_school and x.active and lower(g.estado)='activo' and lower(g.email)=a.primary_email
+      )))
+  );
+$$;
+
+-- Public wrappers use invoker privileges. The service-only endpoints are never
+-- granted to authenticated users. Internal privileged helpers stay private.
+create function public.mx_admin_issue_owner(p_email text,p_recovery text,p_phone text)
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.issue_owner(p_email,p_recovery,p_phone)$$;
+create function public.mx_admin_issue_delegate(p_email text,p_recovery text,p_phone text,p_role text,p_agent uuid)
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.issue_delegate(p_email,p_recovery,p_phone,p_role,p_agent)$$;
+create function public.mx_admin_claim(p_token text)
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.claim(p_token)$$;
+create function public.mx_admin_issue_recovery(p_user uuid,p_invite_token text default null)
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.issue_recovery(p_user,p_invite_token)$$;
+create function public.mx_admin_verify_recovery(p_code text)
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.verify_recovery(p_code)$$;
+create function public.mx_admin_activate(p_token text)
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.activate(p_token)$$;
+create function public.mx_admin_rebind_password()
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.rebind_password()$$;
+create function public.mx_admin_status()
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.status()$$;
+create function public.mx_admin_cutover()
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.cutover()$$;
+create function public.mx_admin_revoke_delegate(p_user uuid)
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.revoke_delegate(p_user)$$;
+create function public.mx_admin_list_delegates()
+returns jsonb language sql security invoker set search_path='' as $$select admin_security_api.list_delegates()$$;
+create function public.mx_admin_has_capability(p_capability text,p_school uuid default null)
+returns boolean language sql security invoker set search_path='' as $$select admin_security_api.has_capability(p_capability,p_school)$$;
+
+revoke all on function private.mx_admin_hash(text),private.mx_admin_phone_session(text,boolean),private.mx_admin_principal_valid(boolean),private.mx_admin_owner(boolean),
+ private.mx_admin_new_invitation(text,text,text,text,uuid,uuid),private.mx_admin_claimed_invitation(text,uuid),private.mx_admin_consume_recovery(uuid)
+ from public,anon,authenticated,service_role;
+revoke all on all functions in schema admin_security_api from public,anon,authenticated,service_role;
+revoke all on function public.mx_admin_issue_owner(text,text,text),public.mx_admin_issue_recovery(uuid,text),
+ public.mx_admin_issue_delegate(text,text,text,text,uuid),public.mx_admin_claim(text),public.mx_admin_verify_recovery(text),
+ public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_status(),public.mx_admin_cutover(),
+ public.mx_admin_revoke_delegate(uuid),public.mx_admin_list_delegates(),public.mx_admin_has_capability(text,uuid)
+ from public,anon,authenticated,service_role;
+grant execute on function admin_security_api.issue_owner(text,text,text),admin_security_api.issue_recovery(uuid,text),
+ public.mx_admin_issue_owner(text,text,text),public.mx_admin_issue_recovery(uuid,text) to service_role;
+grant execute on function admin_security_api.issue_delegate(text,text,text,text,uuid),admin_security_api.claim(text),
+ admin_security_api.verify_recovery(text),admin_security_api.activate(text),admin_security_api.rebind_password(),
+ admin_security_api.status(),admin_security_api.cutover(),admin_security_api.revoke_delegate(uuid),
+ admin_security_api.list_delegates(),admin_security_api.has_capability(text,uuid),
+ public.mx_admin_issue_delegate(text,text,text,text,uuid),public.mx_admin_claim(text),public.mx_admin_verify_recovery(text),
+ public.mx_admin_activate(text),public.mx_admin_rebind_password(),public.mx_admin_status(),public.mx_admin_cutover(),
+ public.mx_admin_revoke_delegate(uuid),public.mx_admin_list_delegates(),public.mx_admin_has_capability(text,uuid) to authenticated;
+commit;

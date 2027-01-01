@@ -1,0 +1,36 @@
+name: Super administrador (aislado)
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admin-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: admin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d admin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: isolated-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test synthetic admin and Auth schema
+        run: psql -h localhost -U postgres -d admin_test -v ON_ERROR_STOP=1 -f tests/admin-security-isolated.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check access page syntax
+        run: |
+          node --check admin-console/assets/admin-security.mjs
+          node --check assets/admin-secure.mjs

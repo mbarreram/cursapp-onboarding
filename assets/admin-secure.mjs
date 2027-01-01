@@ -11,7 +11,7 @@ function setStatus(main, detail) {
 function showBlocked(titleText, message) {
   document.body.classList.add('adminBlocked');
   setStatus(titleText, message);
-  if (app) app.innerHTML = `<section class="panel"><div class="panelHead"><h2>${titleText}</h2></div><p class="muted" style="font-weight:800">${message}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="adminBtn" onclick="location.reload()">Reintentar</button><a class="adminBtn ghost" href="/index.html">Volver al inicio</a></div></section>`;
+  if (app) app.innerHTML = `<section class="panel"><div class="panelHead"><h2>${titleText}</h2></div><p class="muted" style="font-weight:800">${message}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="adminBtn" onclick="location.reload()">Reintentar</button><a class="adminBtn" href="/admin-console/acceso.html">Verificar acceso</a><a class="adminBtn ghost" href="/index.html">Volver al inicio</a></div></section>`;
 }
 
 function withTimeout(promise, ms, message) {
@@ -41,6 +41,8 @@ try {
 setStatus('Validando acceso…', 'Comprobando rol administrativo');
 let rows;
 try {
+  const allowed = await withTimeout(sb.request('rpc/is_admin',{method:'POST',body:'{}'}),10000,'No se pudo verificar el permiso.');
+  if (allowed !== true) { showBlocked('Verificación requerida','Confirma el acceso administrativo seguro.'); throw new Error('Permiso administrativo no verificado'); }
   rows = await withTimeout(sb.request(`admin_users?select=user_id,role,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`),10000,'La validación del rol administrativo tardó demasiado.');
 } catch (error) {
   showBlocked('No se pudo validar el acceso', error?.message || 'Error al consultar el rol administrativo.');
