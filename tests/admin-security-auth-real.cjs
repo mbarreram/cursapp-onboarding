@@ -8,7 +8,8 @@ const email='owner@example.invalid', pwd='Synthetic!testPassword12';
 async function call(path,body,bearer=ANON_KEY,{status=200,method='POST'}={}){
  const r=await fetch(base+path,{method,headers:{apikey:bearer===SERVICE_ROLE_KEY?SERVICE_ROLE_KEY:ANON_KEY,Authorization:'Bearer '+bearer,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const t=await r.text();
- assert(Array.isArray(status)?status.includes(r.status):status===r.status,path+' status '+r.status);
+ let errorCode='';try{errorCode=JSON.parse(t)?.code||'';}catch{}
+ assert(Array.isArray(status)?status.includes(r.status):status===r.status,path+' status '+r.status+' '+errorCode);
  return t?JSON.parse(t):null;
 }
 const rpc=(name,body,bearer,options)=>call('/rest/v1/rpc/'+name,body,bearer,options);
@@ -23,9 +24,18 @@ function totp(secret){
  const user=await call('/auth/v1/admin/users',{email,password:pwd,email_confirm:true},SERVICE_ROLE_KEY,{status:[200,201]});
  const id=user.id;
  assert(id);
- const inviter=await rpc('mx_admin_issue_owner',{p_email:email,p_recovery:'rescue@example.invalid'},SERVICE_ROLE_KEY);
  const session=await call('/auth/v1/token?grant_type=password',{email,password:pwd});
  const a1=session.access_token;
+ // PostgREST asynchronously reloads its schema after NOTIFY. Poll only a
+ // read-only status endpoint before issuing any single-use invitation.
+ let ready=false;
+ for(let attempt=0;attempt<20;attempt++){
+   const r=await rpc('mx_admin_status',{},a1,{status:[200,404]});
+   if(r?.role==='none'){ready=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,1000));
+ }
+ assert(ready,'PostgREST schema not ready after reload');
+ const inviter=await rpc('mx_admin_issue_owner',{p_email:email,p_recovery:'rescue@example.invalid'},SERVICE_ROLE_KEY);
  const claim=await rpc('mx_admin_claim',{p_token:inviter.token},a1);
  assert.equal(claim.role,'super_admin');
  assert.equal(await rpc('is_admin',{},a1),false);

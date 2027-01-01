@@ -61,7 +61,7 @@ jobs:
           cd "$RUNNER_TEMP/mx-auth-local"
           supabase init
           trap 'supabase stop --no-backup >/dev/null 2>&1 || true' EXIT
-          supabase start
+          supabase start >/dev/null
           umask 077
           supabase status -o env > local.env
           set -a
