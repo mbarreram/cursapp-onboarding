@@ -22,7 +22,7 @@ async function send(to: string, kind: "invite" | "recovery", token: string) {
   const invitation = kind === "invite";
   const subject = invitation ? "MiCursoX · Invitación administrativa privada" : "MiCursoX · Verificación de correo de rescate";
   const content = invitation
-    ? "Utiliza la invitación durante las próximas 48 horas para configurar tu cuenta administrativa. Se te solicitarán confirmación del correo, contraseña y OTP del teléfono autorizado."
+    ? "Utiliza la invitación durante las próximas 48 horas para configurar tu cuenta administrativa. Se te solicitarán confirmación del correo, contraseña y código de tu aplicación de autenticación."
     : "Este código vence en 10 minutos y sirve únicamente para verificar el correo de rescate. No lo compartas con nadie.";
   const link = page + "#invite=" + token;
   const html = `<!doctype html><html lang="es"><body style="background:#f6f7fb;padding:24px;font-family:Arial,sans-serif;color:#111827"><main style="max-width:560px;margin:auto;background:white;padding:28px;border-radius:20px"><img src="https://micursox.cl/assets/brand/micursox-compact.svg" alt="MiCursoX" width="180"><h1 style="font-size:24px">${subject}</h1><p style="line-height:1.6">${content}</p>${invitation ? `<p><a href="${link}" style="display:inline-block;background:#6d28d9;color:white;padding:14px 22px;border-radius:10px;text-decoration:none">Configurar acceso</a></p>` : `<p style="word-break:break-all;padding:14px;background:#f5f3ff;font-family:monospace">${token}</p>`}<p>Si no solicitaste esta acción, ignora el mensaje y contacta a MiCursoX.</p></main></body></html>`;
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
     const identity = await user.json();
     if (typeof identity.id !== "string") return json(401,{ok:false});
     if (data.action === "delegate") {
-      const i = await rpc("mx_admin_issue_delegate",{p_email:data.email,p_recovery:data.recovery_email,p_phone:data.phone,p_role:data.role,p_agent:data.agent_id??null},bearer,anon);
+      const i = await rpc("mx_admin_issue_delegate",{p_email:data.email,p_recovery:data.recovery_email,p_role:data.role,p_agent:data.agent_id??null},bearer,anon);
       await send(i.email,"invite",i.token);
       return json(200,{ok:true});
     }

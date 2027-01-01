@@ -41,3 +41,31 @@ jobs:
         run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
       - name: Exercise access screens with simulated Auth on mobile and desktop
         run: node tests/admin-security.browser.cjs
+  admin-real-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Start completely isolated local Supabase and verify genuine TOTP
+        shell: bash
+        run: |
+          set -eu
+          repo="$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/mx-auth-local"
+          cd "$RUNNER_TEMP/mx-auth-local"
+          supabase init
+          trap 'supabase stop --no-backup >/dev/null 2>&1 || true' EXIT
+          supabase start
+          umask 077
+          supabase status -o env > local.env
+          set -a
+          source local.env
+          set +a
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$repo/tests/admin-security-auth-fixture.sql"
+          node "$repo/tests/admin-security-auth-real.cjs"

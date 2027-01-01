@@ -1,0 +1,57 @@
+// Isolated Supabase Auth + PostgREST + PostgreSQL, no production credentials.
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const {API_URL,ANON_KEY,SERVICE_ROLE_KEY}=process.env;
+if (!API_URL || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(API_URL) || !ANON_KEY || !SERVICE_ROLE_KEY) throw Error('Local Supabase only');
+const base=API_URL.replace(/\/$/,'');
+const email='owner@example.invalid', pwd='Synthetic!testPassword12';
+async function call(path,body,bearer=ANON_KEY,{status=200,method='POST'}={}){
+ const r=await fetch(base+path,{method,headers:{apikey:bearer===SERVICE_ROLE_KEY?SERVICE_ROLE_KEY:ANON_KEY,Authorization:'Bearer '+bearer,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const t=await r.text();
+ assert(Array.isArray(status)?status.includes(r.status):status===r.status,path+' status '+r.status);
+ return t?JSON.parse(t):null;
+}
+const rpc=(name,body,bearer,options)=>call('/rest/v1/rpc/'+name,body,bearer,options);
+function totp(secret){
+ let bits=0,val=0,bytes=[];
+ for(const ch of secret.toUpperCase().replace(/=+$/,'')){const n='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(ch);assert(n>=0);val=(val<<5)|n;bits+=5;if(bits>=8){bytes.push((val>>>(bits-8))&255);bits-=8;}}
+ const msg=Buffer.alloc(8);msg.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+ const h=crypto.createHmac('sha1',Buffer.from(bytes)).update(msg).digest(),offset=h[h.length-1]&15;
+ return String((h.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+}
+(async()=>{
+ const user=await call('/auth/v1/admin/users',{email,password:pwd,email_confirm:true},SERVICE_ROLE_KEY,{status:[200,201]});
+ const id=user.id;
+ assert(id);
+ const inviter=await rpc('mx_admin_issue_owner',{p_email:email,p_recovery:'rescue@example.invalid'},SERVICE_ROLE_KEY);
+ const session=await call('/auth/v1/token?grant_type=password',{email,password:pwd});
+ const a1=session.access_token;
+ const claim=await rpc('mx_admin_claim',{p_token:inviter.token},a1);
+ assert.equal(claim.role,'super_admin');
+ assert.equal(await rpc('is_admin',{},a1),false);
+ const en=await call('/auth/v1/factors',{factor_type:'totp',friendly_name:'MiCursoX Admin'},a1,{status:[200,201]});
+ assert(en.id&&en.totp.secret&&en.totp.qr_code);
+ const rescue=await rpc('mx_admin_issue_recovery',{p_user:id,p_invite_token:inviter.token},SERVICE_ROLE_KEY);
+ assert.equal(await rpc('mx_admin_verify_recovery',{p_code:rescue.code},a1),false);
+ const challenge=await call('/auth/v1/factors/'+en.id+'/challenge',{},a1,{status:[200,201]});
+ const code=totp(en.totp.secret);
+ const verified=await call('/auth/v1/factors/'+en.id+'/verify',{challenge_id:challenge.id,code},a1);
+ const a2=verified.access_token;
+ assert(a2);
+ assert.equal(await rpc('mx_admin_verify_recovery',{p_code:rescue.code},a2),true);
+ assert.equal((await rpc('mx_admin_activate',{p_token:inviter.token},a2)).active,true);
+ assert.equal(await rpc('is_admin',{},a2),true);
+ assert.equal(await rpc('is_admin',{},a1),false);
+ const status=await rpc('mx_admin_status',{},a2);
+ assert.equal(status.factor_id,en.id);
+ assert.equal(status.factor_available,true);
+ assert.equal(await rpc('mx_admin_cutover',{},a2),true);
+ const again=await call('/auth/v1/token?grant_type=password',{email,password:pwd});
+ assert.equal(await rpc('is_admin',{},again.access_token),false);
+ // Wait for a new TOTP window so this also works with replay protection.
+ await new Promise(resolve=>setTimeout(resolve,31000-(Date.now()%30000)));
+ const ch2=await call('/auth/v1/factors/'+en.id+'/challenge',{},again.access_token,{status:[200,201]});
+ const v2=await call('/auth/v1/factors/'+en.id+'/verify',{challenge_id:ch2.id,code:totp(en.totp.secret)},again.access_token);
+ assert.equal(await rpc('is_admin',{},v2.access_token),true);
+ console.log('PASS: real local Auth enrolment, TOTP, AAL2, rescue, exact factor, renewed password login, cutover.');
+})().catch(e=>{ console.error(e.message);process.exit(1); });

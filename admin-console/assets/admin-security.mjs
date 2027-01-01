@@ -5,7 +5,7 @@ const inviteValue=new URLSearchParams(location.hash.slice(1)).get('invite');
 let invitation=/^[0-9a-f]{64}$/.test(inviteValue||'')?inviteValue:null;
 if (invitation) history.replaceState(null,'',location.pathname+location.search);
 const resetMode=new URLSearchParams(location.search).get('mode')==='recover';
-let client, account, context, factor, challenge, recoveryVerified=false, busy=false;
+let client, account, context, factor, recoveryVerified=false, busy=false;
 const roles={super_admin:'Súper Administrador',legacy_admin:'Administrador anterior',operaciones:'Subadministrador · Operaciones',finanzas:'Finanzas',soporte:'Soporte',agente:'Agente'};
 function e(tag,text,cls){const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x;}
 function view(title,desc){$('title').textContent=title;$('description').textContent=desc;content.replaceChildren();notice.hidden=true;panel.setAttribute('aria-busy','false');}
@@ -24,7 +24,7 @@ async function unwrap(p){const r=await p;if(r.error)throw Error(r.error.message|
 async function rpc(name,args={}){return unwrap(client.rpc('mx_admin_'+name,args));}
 async function mail(body){const result=await unwrap(client.functions.invoke('admin-security',{body}));if(!result?.ok)throw Error('No se pudo confirmar el envío. Reintenta más tarde.');return result;}
 function clearLegacy(){try{localStorage.removeItem(config.authSessionKey);localStorage.removeItem('cursapp_session_v1');}catch(_){}}
-async function signout(){await client.auth.signOut({scope:'local'});clearLegacy();account=null;context=null;factor=null;challenge=null;recoveryVerified=false;login();}
+async function signout(){await client.auth.signOut({scope:'local'});clearLegacy();account=null;context=null;factor=null;recoveryVerified=false;login();}
 function login(create=false){
  view(create?'Crear cuenta administrativa':'Iniciar sesión',invitation?'Invitación privada. Ingresa el correo exacto al que fue enviada.':'Usa tu cuenta administrativa. El acceso se verificará en dos pasos.');
  form([email(),...(create?newPasswords:[password()])],create?'Crear cuenta':'Continuar',async d=>{
@@ -34,42 +34,66 @@ function login(create=false){
  });
  actions(...(invitation?[button(create?'Ya tengo cuenta':'Crear cuenta',()=>login(!create),'secondary')]:[]),button('Olvidé mi contraseña',forgot,'link'));
 }
-function forgot(){view('Recuperar contraseña','Enviaremos las instrucciones al correo de acceso. Tus permisos permanecerán bloqueados hasta verificar el teléfono y el correo de rescate.');form([email()],'Enviar instrucciones',async d=>{await unwrap(client.auth.resetPasswordForEmail(d.email.trim(),{redirectTo:location.origin+location.pathname+'?mode=recover'}));message('Si la cuenta puede recuperarse, recibirás las instrucciones por correo.');});actions(button('Volver',()=>login(),'secondary'));}
+function forgot(){view('Recuperar contraseña','Enviaremos las instrucciones al correo de acceso. Tus permisos permanecerán bloqueados hasta verificar el autenticador y el correo de rescate.');form([email()],'Enviar instrucciones',async d=>{await unwrap(client.auth.resetPasswordForEmail(d.email.trim(),{redirectTo:location.origin+location.pathname+'?mode=recover'}));message('Si la cuenta puede recuperarse, recibirás las instrucciones por correo.');});actions(button('Volver',()=>login(),'secondary'));}
 async function start(){
  account=(await unwrap(client.auth.getUser())).user;clearLegacy();
  if(!account){login();return;}
  if(invitation){
    context=await rpc('claim',{p_token:invitation});
-   recoveryVerified=false;otp('invite');return;
+   recoveryVerified=false;await otp('invite');return;
  }
  context=await rpc('status');
  if(context.role==='legacy_admin'){view('Administrador actual','El acceso anterior permanece disponible durante la transición.');actions(link('Abrir consola','/admin-console/admin.html'),button('Cerrar sesión',signout,'secondary'));return;}
  if(context.role==='none'){view('Sin acceso administrativo','Esta cuenta no tiene permisos activos. Si tienes una invitación, abre su enlace original.');actions(button('Cambiar cuenta',signout,'secondary'));return;}
- if(resetMode){otp('reset');return;}
+ if(resetMode){await otp('reset');return;}
  if(context.authorized){await dashboard();return;}
- otp('login');
+ await otp('login');
 }
-function otp(next){
- view('Verifica tu teléfono','Te enviaremos un código SMS al número autorizado para esta cuenta.');
- content.append(e('div',roles[context.role]+' · '+context.phone,'context'));
- actions(button('Enviar código SMS',async()=>{
-   factor=context.factor_id;
-   if(!factor){const enrollment=await unwrap(client.auth.mfa.enroll({factorType:'phone',friendlyName:'MiCursoX Admin',phone:context.phone}));factor=enrollment.id;context.factor_id=factor;}
-   challenge=(await unwrap(client.auth.mfa.challenge({factorId:factor,channel:'sms'}))).id;
-   otpCode(next);
- }),button('Cambiar cuenta',signout,'secondary'));
+async function otp(next){
+ if(invitation && next==='invite'){
+   view('Verifica tu autenticador','Configura Google Authenticator u otra aplicación compatible para proteger tu cuenta.');
+   const factors=(await unwrap(client.auth.mfa.listFactors())).totp||[];
+   if(factors.length){
+     const options=factors.map(f=>[f.id,f.friendly_name||'Autenticador configurado']);
+     form([{name:'factor',label:'Autenticador',options}],'Usar autenticador',d=>{factor=d.factor;otpCode(next);});
+   }else{
+     actions(button('Configurar autenticador',async()=>{
+       const enrollment=await unwrap(client.auth.mfa.enroll({factorType:'totp',friendlyName:'MiCursoX Admin'}));
+       factor=enrollment.id;otpCode(next,enrollment.totp);
+     }));
+   }
+   actions(button('Cambiar cuenta',signout,'secondary'));return;
+ }
+ if(!context.factor_id||context.factor_available===false){
+   view('Autenticador no disponible','No puedes sustituir el autenticador autorizado desde esta sesión. Contacta al operador de MiCursoX para verificar tu identidad y recuperar el acceso.');
+   actions(button('Cerrar sesión',signout,'secondary'));return;
+ }
+ factor=context.factor_id;
+ otpCode(next);
 }
-function otpCode(next){
- view('Código de seguridad','Ingresa el código recibido en tu teléfono autorizado.');
- form([{name:'otp',label:'Código SMS',autocomplete:'one-time-code',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:6}],'Verificar',async d=>{
+function otpCode(next,enrollment=null){
+ view(enrollment?'Configura tu autenticador':'Código de seguridad',enrollment?
+   'Abre Google Authenticator, agrega una cuenta con el código QR o con la clave de configuración y luego ingresa el código de seis dígitos.':
+   'Ingresa el código de seis dígitos que aparece en tu autenticador de MiCursoX.');
+ if(enrollment){
+   // Do not put the shared secret into storage, logs, analytics, or external QR services.
+   const qr=e('img');qr.className='totp-qr';qr.alt='Código QR de configuración del autenticador';qr.referrerPolicy='no-referrer';
+   if(typeof enrollment.qr_code==='string'&&enrollment.qr_code.startsWith('data:image/svg+xml'))qr.src=enrollment.qr_code;
+   else if(typeof enrollment.qr_code==='string'&&enrollment.qr_code.trimStart().startsWith('<svg'))qr.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(enrollment.qr_code);
+   if(qr.getAttribute('src'))content.append(qr);
+   const details=e('details');details.append(e('summary','¿Estás usando el mismo teléfono? Ingresa la clave manualmente.'));
+   const secret=e('code',enrollment.secret,'totp-secret');details.append(e('p','En tu aplicación elige ingresar una clave de configuración (basada en tiempo). No la compartas con nadie.'),secret);content.append(details);
+ }
+ form([{name:'otp',label:'Código del autenticador',autocomplete:'one-time-code',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:6}],'Verificar',async d=>{
+   const challenge=(await unwrap(client.auth.mfa.challenge({factorId:factor}))).id;
    await unwrap(client.auth.mfa.verify({factorId:factor,challengeId:challenge,code:d.otp}));clearLegacy();
    if(next==='invite'){recoveryPage('invite');return;}
    if(next==='change'||next==='reset'){changePassword();return;}
    if(next==='finish'){await finishRecovery();return;}
    context=await rpc('status');
-   if(context.authorized)await dashboard();else if(context.needs_recovery)recoveryPage('rebind');else throw Error('El teléfono de esta sesión no coincide con el autorizado o el acceso fue revocado.');
+   if(context.authorized)await dashboard();else if(context.needs_recovery)recoveryPage('rebind');else throw Error('El autenticador de esta sesión no coincide con el autorizado o el acceso fue revocado.');
  });
- actions(button('Solicitar otro código',()=>otp(next),'secondary'),button('Cambiar cuenta',signout,'link'));
+ actions(button('Cambiar cuenta',signout,'link'));
 }
 function recoveryPage(kind){
  view('Verifica el correo de rescate','Completa el segundo mecanismo de recuperación. El código es de un solo uso y vence en 10 minutos.');
@@ -79,7 +103,7 @@ function recoveryPage(kind){
    if(!recoveryVerified){if(await rpc('verify_recovery',{p_code:d.code.trim().toLowerCase()})!==true)throw Error('Código inválido, vencido o utilizado. Solicita otro.');recoveryVerified=true;}
    await finishRecovery(kind);
  });
- actions(button('Renovar verificación SMS',()=>otp('finish'),'secondary'),button('Cerrar sesión',signout,'link'));
+ actions(button('Renovar verificación del autenticador',()=>otpCode('finish'),'secondary'),button('Cerrar sesión',signout,'link'));
 }
 async function finishRecovery(kind=invitation?'invite':'rebind'){
  if(!recoveryVerified){recoveryPage(kind);return;}
@@ -90,21 +114,21 @@ async function finishRecovery(kind=invitation?'invite':'rebind'){
  await dashboard();
 }
 function requestChange(){
- view('Cambiar contraseña','Por seguridad, confirma primero tu contraseña actual y el código SMS.');
+ view('Cambiar contraseña','Por seguridad, confirma primero tu contraseña actual y el código del autenticador.');
  form([password('current','Contraseña actual')],'Continuar',async d=>{
-   await unwrap(client.auth.signInWithPassword({email:account.email,password:d.current}));clearLegacy();context=await rpc('status');otp('change');
+   await unwrap(client.auth.signInWithPassword({email:account.email,password:d.current}));clearLegacy();context=await rpc('status');await otp('change');
  });actions(button('Volver',dashboard,'secondary'));
 }
 function changePassword(){
- view('Nueva contraseña','Después de actualizarla, verifica de nuevo el teléfono y el correo de rescate para recuperar los permisos.');
+ view('Nueva contraseña','Después de actualizarla, verifica de nuevo el autenticador y el correo de rescate para recuperar los permisos.');
  form(newPasswords,'Actualizar contraseña',async d=>{
-   validatePasswords(d);await unwrap(client.auth.updateUser({password:d.password}));clearLegacy();context=await rpc('status');recoveryVerified=false;otp('login');
+   validatePasswords(d);await unwrap(client.auth.updateUser({password:d.password}));clearLegacy();context=await rpc('status');recoveryVerified=false;await otp('login');
  });
  actions(button('Cancelar',signout,'secondary'));
 }
 async function dashboard(){
  context=await rpc('status');
- if(!context.authorized){otp('login');return;}
+ if(!context.authorized){await otp('login');return;}
  view('Seguridad y accesos','Tu identidad administrativa está verificada.');
  content.append(e('div',roles[context.role]||context.role,'context'));
  if(context.role==='super_admin'){
@@ -113,15 +137,15 @@ async function dashboard(){
      content.append(e('p','Una vez que compruebes el acceso a la consola, finaliza la transición para impedir el uso de permisos administrativos anteriores.'));
      actions(button('Finalizar transición de seguridad',async()=>{
        if(!confirm('¿Confirmas que puedes acceder a la consola y deseas cerrar el acceso administrativo heredado?'))return;
-       if(await rpc('cutover')!==true)throw Error('No se pudo finalizar. Renueva la verificación SMS.');
+       if(await rpc('cutover')!==true)throw Error('No se pudo finalizar. Renueva la verificación del autenticador.');
        await dashboard();message('Transición finalizada.');
      },'secondary'));
    }
    content.append(e('h2','Invitar colaborador'));
-   form([email(),email('recovery','Correo de rescate distinto al principal'),{name:'phone',label:'Celular autorizado (ej. +569…) ',type:'tel',autocomplete:'tel',pattern:'\\+[1-9][0-9]{7,14}'},{name:'role',label:'Permiso',options:Object.entries(roles).filter(([k])=>!['legacy_admin','super_admin'].includes(k))},{name:'agent_id',label:'ID de agente registrado (solo si corresponde)',required:false}], 'Enviar invitación',async d=>{
+   form([email(),email('recovery','Correo de rescate distinto al principal'),{name:'role',label:'Permiso',options:Object.entries(roles).filter(([k])=>!['legacy_admin','super_admin'].includes(k))},{name:'agent_id',label:'ID de agente registrado (solo si corresponde)',required:false}], 'Enviar invitación',async d=>{
      if(d.email.toLowerCase()===d.recovery.toLowerCase())throw Error('Utiliza un correo de rescate distinto.');
      if(d.role==='agente'&&!d.agent_id.trim())throw Error('Indica el ID del agente registrado.');
-     await mail({action:'delegate',email:d.email,recovery_email:d.recovery,phone:d.phone,role:d.role,agent_id:d.role==='agente'?d.agent_id.trim():null});message('Invitación enviada.');
+     await mail({action:'delegate',email:d.email,recovery_email:d.recovery,role:d.role,agent_id:d.role==='agente'?d.agent_id.trim():null});message('Invitación enviada.');
    });
    content.append(e('h2','Colaboradores'));
    const entries=await rpc('list_delegates');

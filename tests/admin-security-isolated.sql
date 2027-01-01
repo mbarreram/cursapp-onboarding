@@ -14,7 +14,7 @@ create function auth.uid() returns uuid language sql stable as $$select (auth.jw
 grant usage on schema auth to anon,authenticated,service_role;
 create table auth.users(id uuid primary key,email text,encrypted_password text,email_confirmed_at timestamptz,banned_until timestamptz);
 create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),factor_id uuid,aal text,not_after timestamptz);
-create table auth.mfa_factors(id uuid primary key,user_id uuid references auth.users(id),status text,factor_type text,phone text);
+create table auth.mfa_factors(id uuid primary key,user_id uuid references auth.users(id),status text,factor_type text);
 create table auth.mfa_amr_claims(session_id uuid references auth.sessions(id),authentication_method text,updated_at timestamptz);
 create table public.admin_users(user_id uuid primary key references auth.users(id),role text not null default 'admin',active boolean not null default true,created_at timestamptz default now(),updated_at timestamptz default now());
 alter table public.admin_users enable row level security;
@@ -34,17 +34,19 @@ insert into public.admin_users(user_id) values('00000000-0000-0000-0000-00000000
 insert into public.admin_users(user_id) values('00000000-0000-0000-0000-000000000002');
 \endif
 insert into auth.mfa_factors values
-('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','verified','phone','+56911111111'),
-('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','verified','phone','+56922222222'),
-('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','verified','phone','+56999999999'),
-('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','verified','phone','+56955555555');
+('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','verified','totp'),
+('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','verified','totp'),
+('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','verified','totp'),
+('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','verified','totp'),
+('10000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000002','verified','phone');
 insert into auth.sessions values
 ('20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',null,'aal1',null),
 ('20000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','aal2',null),
 ('20000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','aal2',null),
 ('20000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000004','aal2',null),
-('20000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000005','aal2',null);
-insert into auth.mfa_amr_claims select id,'mfa/phone',now() from auth.sessions where aal='aal2';
+('20000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000005','aal2',null),
+('20000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000006','aal2',null);
+insert into auth.mfa_amr_claims select id,'totp',now() from auth.sessions where aal='aal2';
 insert into public.agentes values('30000000-0000-0000-0000-000000000005','agent@example.invalid','activo');
 insert into public.agent_school_assignments values('30000000-0000-0000-0000-000000000005','40000000-0000-0000-0000-000000000001',true);
 \ir ../supabase/migrations/20261231130000_super_admin_security_core.sql
@@ -59,17 +61,17 @@ grant all on tokens to authenticated,service_role;
 set role authenticated;
 select test_identity('1','aal1','1');
 select assert_test(is_admin(),'legacy remains before cutover');
-select expect_denied($$select mx_admin_issue_owner('x@example.invalid','y@example.invalid','+56911111111')$$,'ordinary account cannot bootstrap');
+select expect_denied($$select mx_admin_issue_owner('x@example.invalid','y@example.invalid')$$,'ordinary account cannot bootstrap');
 select expect_denied($$select * from private.mx_admin_principals$$,'private principals inaccessible');
 select expect_denied($$update public.admin_users set role='super_admin'$$,'no direct privilege elevation');
-select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','+56911111111','abcdefghijklmnopqrst')$$,'browser cannot queue owner');
+select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','abcdefghijklmnopqrst')$$,'browser cannot queue owner');
 select expect_denied($$select mx_admin_claim_owner_mail('x')$$,'browser cannot claim delivery');
 reset role;
-insert into tokens select 'request',admin_security_api.queue_owner('owner@example.invalid','rescue@example.invalid','+56911111111','abcdefghijklmnopqrst')->>'request_id';
+insert into tokens select 'request',admin_security_api.queue_owner('owner@example.invalid','rescue@example.invalid','abcdefghijklmnopqrst')->>'request_id';
 select assert_test((select body->>'action' from net.test_requests where id=(select v::bigint from tokens where k='request'))='bootstrap_delivery','initial mail queued privately');
 insert into tokens select 'owner',body->>'token' from net.test_requests where id=(select v::bigint from tokens where k='request');
 set role service_role;
-select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','+56911111111','abcdefghijklmnopqrst')$$,'only database operator can queue owner');
+select expect_denied($$select admin_security_api.queue_owner('x@example.invalid','y@example.invalid','abcdefghijklmnopqrst')$$,'only database operator can queue owner');
 select assert_test(mx_admin_claim_owner_mail((select v from tokens where k='owner'))->>'email'='owner@example.invalid','mail is bound to target');
 select expect_denied($$select mx_admin_claim_owner_mail((select v from tokens where k='owner'))$$,'cannot claim mail twice');
 select assert_test(mx_admin_finish_owner_mail((select v from tokens where k='owner'),true),'mail acceptance recorded');
@@ -92,24 +94,35 @@ insert into tokens select 'owner-code',mx_admin_issue_recovery('00000000-0000-00
 select expect_denied($$select mx_admin_issue_recovery('00000000-0000-0000-0000-000000000002',(select v from tokens where k='owner'))$$,'recovery rate limit');
 reset role;
 set role authenticated;
-select assert_test(not mx_admin_verify_recovery('wrong'),'bad rescue code denied');
-select assert_test(mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue verified');
+select assert_test(not mx_admin_verify_recovery((select v from tokens where k='owner-code')),'AAL1 cannot verify rescue');
 select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'AAL1 cannot activate');
+select test_identity('2','aal2','6');
+select assert_test(not mx_admin_verify_recovery((select v from tokens where k='owner-code')),'phone MFA cannot verify rescue');
+select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'phone MFA cannot activate');
+select test_identity('2','aal2','2');
+select assert_test(not mx_admin_verify_recovery('wrong'),'bad rescue code denied');
+select assert_test(mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue verified with TOTP');
 select test_identity('2','aal2','4');
-select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'other phone denied');
+select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'rescue cannot transfer to another session or TOTP');
 select test_identity('2','aal2','2');
 select assert_test((mx_admin_activate((select v from tokens where k='owner'))->>'active')::boolean,'owner activated with both proofs');
 select assert_test(is_admin(),'owner global admin');
+select assert_test(mx_admin_status()->>'factor_id'='10000000-0000-0000-0000-000000000002','activation pins exact TOTP factor');
+select test_identity('2','aal2','4');
+select assert_test(not is_admin(),'another TOTP on same account cannot grant administrative access');
+select expect_denied($$select mx_admin_cutover()$$,'other TOTP cannot cut over');
+select test_identity('2','aal2','2');
+
 select assert_test((select count(*) from admin_users where user_id=auth.uid() and role='super_admin' and active)=1,'single original admin identity promoted');
-select expect_denied($$select mx_admin_issue_delegate('old@example.invalid','rescue@example.invalid','+56911111111','soporte',null)$$,'legacy global administrator cannot receive delegated privilege');
+select expect_denied($$select mx_admin_issue_delegate('old@example.invalid','rescue@example.invalid','soporte',null)$$,'legacy global administrator cannot receive delegated privilege');
 select expect_denied($$select mx_admin_activate((select v from tokens where k='owner'))$$,'invite replay denied');
 select assert_test(not mx_admin_verify_recovery((select v from tokens where k='owner-code')),'rescue replay denied');
-select expect_denied($$select mx_admin_issue_delegate('x@example.invalid','y@example.invalid','+56911111111','super_admin',null)$$,'cannot mint second owner');
-insert into tokens select 'staff',mx_admin_issue_delegate('staff@example.invalid','staffrescue@example.invalid','+56922222222','soporte',null)->>'token';
-insert into tokens select 'agent',mx_admin_issue_delegate('agent@example.invalid','agentrescue@example.invalid','+56955555555','agente','30000000-0000-0000-0000-000000000005')->>'token';
+select expect_denied($$select mx_admin_issue_delegate('x@example.invalid','y@example.invalid','super_admin',null)$$,'cannot mint second owner');
+insert into tokens select 'staff',mx_admin_issue_delegate('staff@example.invalid','staffrescue@example.invalid','soporte',null)->>'token';
+insert into tokens select 'agent',mx_admin_issue_delegate('agent@example.invalid','agentrescue@example.invalid','agente','30000000-0000-0000-0000-000000000005')->>'token';
 reset role;
 set role service_role;
-select expect_denied($$select mx_admin_issue_owner('new@example.invalid','rescue2@example.invalid','+56911111111')$$,'no second bootstrap');
+select expect_denied($$select mx_admin_issue_owner('new@example.invalid','rescue2@example.invalid')$$,'no second bootstrap');
 insert into tokens select 'staff-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000003',(select v from tokens where k='staff'))->>'code';
 insert into tokens select 'agent-code',mx_admin_issue_recovery('00000000-0000-0000-0000-000000000005',(select v from tokens where k='agent'))->>'code';
 reset role;
@@ -166,5 +179,10 @@ delete from auth.sessions where id='20000000-0000-0000-0000-000000000002';
 set role authenticated;
 select test_identity('2','aal2','2');
 select assert_test(not is_admin(),'revoked session denied despite JWT');
+reset role;
+update auth.mfa_factors set status='unverified' where id='10000000-0000-0000-0000-000000000002';
+set role authenticated;
+select assert_test(not (mx_admin_status()->>'factor_available')::boolean,'missing or removed factor fails closed');
+
 reset role;
 select 'ADMIN SECURITY TESTS PASSED' as result;
