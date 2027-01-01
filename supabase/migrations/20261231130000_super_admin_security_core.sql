@@ -140,10 +140,10 @@ revoke insert,update,delete,truncate on public.admin_users from public,anon,auth
 
 create function private.mx_admin_new_invitation(p_email text,p_recovery text,p_phone text,p_role text,p_agent uuid,p_actor uuid)
 returns jsonb language plpgsql set search_path='' as $$
-declare email text:=lower(btrim(p_email)); rescue text:=lower(btrim(p_recovery)); tok text; inv uuid;
+declare v_email text:=lower(btrim(p_email)); rescue text:=lower(btrim(p_recovery)); tok text; inv uuid;
 begin
-  if email is null or rescue is null or length(email)>254 or length(rescue)>254 or email=rescue
-     or email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+  if v_email is null or rescue is null or length(v_email)>254 or length(rescue)>254 or v_email=rescue
+     or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
      or rescue !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
      or p_phone is null or p_phone !~ '^\+[1-9][0-9]{7,14}$'
      or p_role is null or p_role not in ('super_admin','operaciones','finanzas','soporte','agente')
@@ -156,22 +156,22 @@ begin
     select 1 from private.mx_admin_principals where role='super_admin' and active)) then
     raise exception 'Ya existe un Súper Administrador.' using errcode='23505';
   end if;
-  if exists(select 1 from auth.users u join public.admin_users a on a.user_id=u.id where lower(u.email)=email and a.active)
-    or exists(select 1 from private.mx_admin_principals where primary_email=email and active) then
+  if exists(select 1 from auth.users u join public.admin_users a on a.user_id=u.id where lower(u.email)=v_email and a.active)
+    or exists(select 1 from private.mx_admin_principals where primary_email=v_email and active) then
     raise exception 'Utiliza una cuenta administrativa nueva y separada.' using errcode='23505';
   end if;
-  if p_agent is not null and not exists(select 1 from public.agentes a where a.id=p_agent and lower(a.email)=email and lower(a.estado)='activo') then
+  if p_agent is not null and not exists(select 1 from public.agentes a where a.id=p_agent and lower(a.email)=v_email and lower(a.estado)='activo') then
     raise exception 'Agente activo no asociado al correo.' using errcode='22023';
   end if;
   update private.mx_admin_invitations set cancelled_at=clock_timestamp()
     where accepted_at is null and cancelled_at is null
-    and (primary_email=email or (p_role='super_admin' and role='super_admin'));
+    and (primary_email=v_email or (p_role='super_admin' and role='super_admin'));
   tok:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
   insert into private.mx_admin_invitations(token_hash,primary_email,recovery_email,phone,role,agent_id,issued_by)
-    values(private.mx_admin_hash(tok),email,rescue,p_phone,p_role,p_agent,p_actor) returning id into inv;
+    values(private.mx_admin_hash(tok),v_email,rescue,p_phone,p_role,p_agent,p_actor) returning id into inv;
   insert into private.mx_admin_security_events(actor_id,event_type,invitation_id)
     values(p_actor,'invitation_issued',inv);
-  return jsonb_build_object('invitation_id',inv,'email',email,'token',tok);
+  return jsonb_build_object('invitation_id',inv,'email',v_email,'token',tok);
 end;
 $$;
 create function admin_security_api.issue_owner(p_email text,p_recovery text,p_phone text)
@@ -219,7 +219,7 @@ declare i private.mx_admin_invitations%rowtype;
 declare a private.mx_admin_principals%rowtype;
 declare previous private.mx_admin_recovery_challenges%rowtype;
 declare rescue text; fingerprint bytea; tok text; sent timestamptz:=clock_timestamp();
-declare hour_start timestamptz; sends int;
+declare v_hour_start timestamptz; sends int;
 begin
   if p_invite_token is not null then
     i:=private.mx_admin_claimed_invitation(p_invite_token,p_user); rescue:=i.recovery_email;
@@ -235,12 +235,12 @@ begin
   if fingerprint is null then raise exception 'Contraseña requerida.' using errcode='42501'; end if;
   select * into previous from private.mx_admin_recovery_challenges where user_id=p_user for update;
   if found and previous.sent_at>sent-interval '60 seconds' then raise exception 'Espera un minuto antes de reenviar.' using errcode='22023'; end if;
-  hour_start:=case when previous.hour_start>sent-interval '1 hour' then previous.hour_start else sent end;
+  v_hour_start:=case when previous.hour_start>sent-interval '1 hour' then previous.hour_start else sent end;
   sends:=case when previous.hour_start>sent-interval '1 hour' then previous.send_count+1 else 1 end;
   if sends>5 then raise exception 'Límite de reenvíos alcanzado.' using errcode='22023'; end if;
   tok:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
   insert into private.mx_admin_recovery_challenges(user_id,invitation_id,token_hash,password_fingerprint,sent_at,expires_at,hour_start,send_count)
-    values(p_user,i.id,private.mx_admin_hash(tok),fingerprint,sent,sent+interval '10 minutes',hour_start,sends)
+    values(p_user,i.id,private.mx_admin_hash(tok),fingerprint,sent,sent+interval '10 minutes',v_hour_start,sends)
     on conflict(user_id) do update set invitation_id=excluded.invitation_id, token_hash=excluded.token_hash,
       password_fingerprint=excluded.password_fingerprint,sent_at=excluded.sent_at,expires_at=excluded.expires_at,
       hour_start=excluded.hour_start,send_count=excluded.send_count,failures=0,verified_at=null,verified_session_id=null,consumed_at=null;
