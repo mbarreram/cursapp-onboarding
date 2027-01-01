@@ -11,7 +11,18 @@ function setStatus(main, detail) {
 function showBlocked(titleText, message) {
   document.body.classList.add('adminBlocked');
   setStatus(titleText, message);
-  if (app) app.innerHTML = `<section class="panel"><div class="panelHead"><h2>${titleText}</h2></div><p class="muted" style="font-weight:800">${message}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="adminBtn" onclick="location.reload()">Reintentar</button><a class="adminBtn" href="/admin-console/acceso.html">Verificar acceso</a><a class="adminBtn ghost" href="/index.html">Volver al inicio</a></div></section>`;
+  if (app) {
+    const panel = document.createElement('section'); panel.className = 'panel';
+    const head = document.createElement('div'); head.className = 'panelHead';
+    const heading = document.createElement('h2'); heading.textContent = titleText; head.append(heading);
+    const detail = document.createElement('p'); detail.className = 'muted'; detail.textContent = message;
+    const links = document.createElement('div'); links.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:14px';
+    const retry = document.createElement('button'); retry.className = 'adminBtn'; retry.textContent = 'Reintentar'; retry.addEventListener('click',()=>location.reload());
+    for (const [label,href] of [['Verificar acceso','/admin-console/acceso.html'],['Volver al inicio','/index.html']]) {
+      const link = document.createElement('a'); link.className = 'adminBtn ghost'; link.textContent = label; link.href = href; links.append(link);
+    }
+    links.prepend(retry); panel.append(head,detail,links); app.replaceChildren(panel);
+  }
 }
 
 function withTimeout(promise, ms, message) {
@@ -45,7 +56,7 @@ try {
   if (allowed !== true) { showBlocked('Verificación requerida','Confirma el acceso administrativo seguro.'); throw new Error('Permiso administrativo no verificado'); }
   rows = await withTimeout(sb.request(`admin_users?select=user_id,role,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`),10000,'La validación del rol administrativo tardó demasiado.');
 } catch (error) {
-  showBlocked('No se pudo validar el acceso', error?.message || 'Error al consultar el rol administrativo.');
+  showBlocked('No se pudo validar el acceso', 'Verifica la sesión y el permiso administrativo.');
   throw error;
 }
 
