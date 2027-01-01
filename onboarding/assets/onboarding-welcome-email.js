@@ -58,7 +58,7 @@
             <div style="font-size:11px;line-height:1.5;color:#94a3b8;margin-top:10px">Este es un correo automático. Por favor, no respondas a este mensaje.</div>
           </div>
         </div>
-        <div style="font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;padding:14px 8px 0">© 2026 MiCursoX · Todos los derechos reservados.</div>
+        <div style="font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;padding:14px 8px 0">© ${new Intl.DateTimeFormat('es-CL',{year:'numeric',timeZone:'America/Santiago'}).format(new Date())} MiCursoX · Todos los derechos reservados.</div>
       </div>
     </body></html>`;
     const text = `Bienvenido a MiCursoX${nombre?' '+nombre:''}. Tu registro como Presidente fue creado correctamente.${ctx.cursoLabel?' Curso: '+ctx.cursoLabel+'.':''} Correo de acceso: ${email}. MiCursoX · Gestión simple y segura para tu curso.`;
@@ -93,7 +93,7 @@
             <div style="font-size:11px;line-height:1.5;color:#94a3b8;margin-top:10px">Este es un correo automático. Por favor, no respondas a este mensaje.</div>
           </div>
         </div>
-        <div style="font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;padding:14px 8px 0">© 2026 MiCursoX · Todos los derechos reservados.</div>
+        <div style="font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;padding:14px 8px 0">© ${new Intl.DateTimeFormat('es-CL',{year:'numeric',timeZone:'America/Santiago'}).format(new Date())} MiCursoX · Todos los derechos reservados.</div>
       </div>
     </body></html>`;
     const text = `Bienvenido a MiCursoX${nombre?' '+nombre:''}. Tu registro como Apoderado fue creado correctamente.${alumno?' Alumno/a: '+alumno+'.':''}${ctx.cursoLabel?' Curso: '+ctx.cursoLabel+'.':''} Correo de acceso: ${email}. Desde MiCursoX podrás revisar cuotas, pagar, consultar avisos e informes.`;

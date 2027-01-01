@@ -1,7 +1,11 @@
 (function(){
   const btn=document.querySelector('[data-menu-btn]');
   const menu=document.querySelector('[data-mobile-menu]');
-  if(btn&&menu)btn.addEventListener('click',()=>menu.classList.toggle('open'));
+  if(btn&&menu){
+    const setOpen=(open)=>{menu.classList.toggle('open',open);btn.setAttribute('aria-expanded',String(open));btn.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');};
+    btn.addEventListener('click',()=>setOpen(!menu.classList.contains('open')));
+    menu.addEventListener('click',(event)=>{if(event.target.closest('a'))setOpen(false);});
+  }
 
   if(!document.querySelector('link[data-micursox-landing-v3]')){
     const landingCss=document.createElement('link');

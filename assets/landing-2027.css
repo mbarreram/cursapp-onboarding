@@ -1,0 +1,84 @@
+/* Landing MiCursoX 2027: responsive product-led introduction. */
+.landing-shell .hero.mx-hero{background:linear-gradient(120deg,#fff 35%,#f2edff 100%)}
+.landing-shell .mx-hero h1{font-size:clamp(46px,4.5vw,72px)!important;line-height:1.03!important;letter-spacing:-.045em!important}
+.landing-shell .mx-hero h1 .mx-gradient{display:block}
+.landing-shell .mx-hero-copy{padding-top:44px;padding-bottom:44px}
+.landing-shell .mx-hero .mx-lead{font-weight:500!important}
+.mx-2027-features{padding:54px clamp(20px,5vw,80px)!important}
+.mx-2027-features h2{max-width:740px;margin:0 auto 26px!important;text-align:center;font-size:clamp(30px,3.5vw,48px)!important;line-height:1.08!important;letter-spacing:-.035em}
+.mx-2027-feature-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr;grid-auto-rows:minmax(165px,auto);gap:14px;max-width:1200px;margin:auto}
+.mx-2027-feature-grid article{min-width:0;background:#fff;border:1px solid #e8e3f4;border-radius:24px;padding:24px;box-shadow:0 8px 24px #20134b08}
+.mx-2027-feature-grid article>span{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#f1ebff;color:#6d28d9;font-size:22px}
+.mx-2027-feature-grid h3{font-size:20px;line-height:1.2;margin:14px 0 8px;color:#20163f;font-weight:700}
+.mx-2027-feature-grid p{color:#565d72;font-size:15px;line-height:1.5;margin:0}
+.mx-2027-feature-grid .mx-2027-finance{grid-row:span 2;background:linear-gradient(145deg,#302064,#4d268b);color:#fff;border:none;display:flex;flex-direction:column;justify-content:center}
+.mx-2027-finance h3{color:#fff;font-size:30px;letter-spacing:-.025em}
+.mx-2027-finance p,.mx-2027-finance li{color:#e8e2f7}
+.mx-2027-finance ul{padding-left:20px;margin:15px 0 20px;font-size:15px;line-height:1.65}
+.mx-2027-finance a{color:#fff;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:980px){.mx-2027-feature-grid{grid-template-columns:1fr 1fr}.mx-2027-feature-grid .mx-2027-finance{grid-column:1/-1;grid-row:auto}}
+@media(max-width:640px){
+  .landing-shell .hero.mx-hero{background:#fff!important}
+  .landing-shell .mx-hero-copy{position:relative!important;inset:auto!important;order:1!important;padding:28px 20px!important;color:#16113d!important}
+  .landing-shell .mx-hero h1{color:#16113d!important;font-size:clamp(36px,9vw,48px)!important;text-shadow:none!important}
+  .landing-shell .mx-gradient{background:none!important;color:#6d28d9!important}
+  .landing-shell .mx-hero .mx-lead{color:#4b5268!important;text-shadow:none!important;max-width:100%!important}
+  .landing-shell .mx-eyebrow{color:#4c1d95!important;background:#f5f0ff!important;border-color:#ebe2fc!important;box-shadow:none!important}
+  .landing-shell .mx-eyebrow i{color:#6d28d9!important}
+  .landing-shell .mx-primary{background:#6d28d9!important;color:#fff!important;border-color:#6d28d9!important}
+  .landing-shell .mx-secondary{background:#f5f0ff!important;color:#4c1d95!important;border-color:#e7def5!important}
+  .landing-shell .mx-hero-media{order:2!important;height:auto!important;min-height:0!important;aspect-ratio:4/3}
+  .landing-shell .mx-family{height:100%!important;min-height:0!important;object-fit:cover!important}
+  .landing-shell .mx-hero-media:after{display:none!important}
+  .mx-2027-feature-grid{grid-template-columns:1fr;gap:10px}
+  .mx-2027-feature-grid article{padding:20px}
+  .mx-2027-features{padding-top:40px!important}
+}
+@media(max-width:360px){.landing-shell .mx-actions{flex-direction:column!important}.landing-shell .mx-primary,.landing-shell .mx-secondary{width:100%!important}}
+
+/* Keep the full headline and action labels comfortably within the hero. */
+.landing-shell .mx-2027-feature-grid article{text-align:left}
+.landing-shell .mx-hero .mx-actions a{white-space:nowrap;gap:7px!important;padding-inline:14px!important;font-size:14px!important}
+.landing-shell .mx-hero .mx-actions a>span{flex-shrink:0}
+@media(min-width:981px){
+  .landing-shell .hero.mx-hero{width:calc(100% - 48px)!important;max-width:1180px!important;min-height:560px!important;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)!important;margin-inline:auto!important}
+  .landing-shell .mx-hero .mx-hero-copy{min-width:0;padding:38px 32px!important}
+  .landing-shell .mx-hero h1{font-size:clamp(39px,3.65vw,54px)!important;line-height:1.05!important;letter-spacing:-.035em!important}
+  .landing-shell .mx-hero .mx-hero-media{min-height:0!important;align-self:stretch!important;overflow:hidden!important}
+  .landing-shell .mx-hero .mx-family{height:100%!important;min-height:0!important;max-height:none!important}
+}
+@media(min-width:641px){
+  .landing-shell .mx-hero .mx-benefits{display:flex!important;flex-wrap:wrap;gap:8px!important;margin:0 0 24px!important}
+  .landing-shell .mx-hero .mx-benefit{display:flex!important;align-items:center;gap:6px;padding:6px 10px 6px 6px;border:1px solid #eee7fb;border-radius:999px;background:#fff}
+  .landing-shell .mx-hero .mx-benefit-icon{width:27px;height:27px;font-size:14px}
+  .landing-shell .mx-hero .mx-benefit strong{font-size:12px;line-height:1.2}
+  .landing-shell .mx-hero .mx-benefit small{display:none}
+  .landing-shell .mx-hero .mx-actions{flex-wrap:wrap;gap:10px!important}
+}
+@media(max-width:640px){
+  .landing-shell .role-card strong{font-size:19px!important;line-height:1.2!important}
+  .landing-shell .role-card small{font-size:14px!important;line-height:1.45!important;font-weight:500!important}
+  .landing-shell .mx-hero .mx-actions a{padding-inline:9px!important}
+}
+
+@media(max-width:360px){
+  .landing-shell .landing-header .landing-nav{width:100%!important;min-width:0!important;padding:10px 14px!important;gap:10px!important}
+  .landing-shell .landing-header .micursox-brand{min-width:0!important;flex:0 1 auto!important}
+  .landing-shell .landing-header .micursox-brand img{width:180px!important;max-width:58vw!important}
+  .landing-shell .landing-header .menu-btn{width:46px!important;height:46px!important;min-width:46px!important;flex-shrink:0}
+  .landing-shell .access-section{width:auto!important;min-width:0!important;grid-template-columns:minmax(0,1fr)!important;margin-inline:16px!important}
+  .landing-shell .role-card{min-width:0!important;width:100%!important;grid-template-columns:44px minmax(0,1fr) 16px!important;padding:16px 12px!important;gap:8px!important}
+  .landing-shell .role-card .role-icon{width:44px!important;height:44px!important}
+  .landing-shell .highlight-card{width:auto!important;min-width:0!important;margin-inline:16px!important}
+  .landing-shell .payment-highlight{grid-template-columns:minmax(0,1fr)!important}
+  .landing-shell .payment-highlight>.payment-copy{min-width:0!important;width:100%!important;box-sizing:border-box!important;padding:20px 14px!important}
+  .landing-shell .payment-highlight h2,.landing-shell .payment-highlight p{overflow-wrap:anywhere}
+  .landing-shell .payment-highlight .partner-row{grid-template-columns:minmax(0,1fr)!important;min-width:0}
+  .landing-shell .payment-highlight .webpay-brand{flex-wrap:wrap!important;white-space:normal!important}
+  .landing-shell .payment-highlight .secure-pill{width:100%!important;white-space:normal!important}
+  .landing-shell .whatsapp-highlight{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;padding:18px 14px 0!important}
+  .landing-shell .whatsapp-highlight>div{min-width:0!important;width:auto!important}
+  .landing-shell .whatsapp-highlight .whatsapp-icon{width:48px!important;height:48px!important}
+  .landing-shell .whatsapp-highlight h2,.landing-shell .whatsapp-highlight p{overflow-wrap:anywhere}
+  .landing-shell .mx-market-primary{font-size:14px!important;padding-inline:12px!important}
+}

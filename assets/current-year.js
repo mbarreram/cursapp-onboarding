@@ -1,0 +1,1 @@
+(()=>{const year=new Intl.DateTimeFormat('es-CL',{year:'numeric',timeZone:'America/Santiago'}).format(new Date());document.querySelectorAll('[data-current-year]').forEach(el=>{el.textContent=year;});})();

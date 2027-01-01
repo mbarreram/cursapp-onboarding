@@ -370,7 +370,7 @@
     state.created.colegioId=row.id; return pass(id,module,'Colegio creado: '+row.id);
   }
   async function createCurso(id,module){
-    const row=await insert('cursos',{colegio_id:state.created.colegioId,nombre:qa.colegio+' · 2B 2026',nivel:'2°',letra:'B',anio:2026,jornada:'Mañana',course_key:qa.courseKey,invite_code:qa.inviteCode,estado:'activo'});
+    const row=await insert('cursos',{colegio_id:state.created.colegioId,nombre:qa.colegio+' · 2B '+new Date().getFullYear(),nivel:'2°',letra:'B',anio:new Date().getFullYear(),jornada:'Mañana',course_key:qa.courseKey,invite_code:qa.inviteCode,estado:'activo'});
     state.created.cursoId=row.id; return pass(id,module,'Curso creado: '+row.id+' · '+qa.courseKey);
   }
   async function createUsuarios(id,module){
@@ -464,7 +464,7 @@
 
   async function validateSameEmailDifferentCourse(id,module){
     const c=await sb();
-    const curso=await insert('cursos',{colegio_id:state.created.colegioId,nombre:qa.colegio+' · Curso alterno QA',nivel:'3°',letra:'C',anio:2026,jornada:'Tarde',course_key:qa.otherCourseKey,invite_code:(qa.inviteCode+'A').slice(0,8),estado:'activo'});
+    const curso=await insert('cursos',{colegio_id:state.created.colegioId,nombre:qa.colegio+' · Curso alterno QA',nivel:'3°',letra:'C',anio:new Date().getFullYear(),jornada:'Tarde',course_key:qa.otherCourseKey,invite_code:(qa.inviteCode+'A').slice(0,8),estado:'activo'});
     state.created.cursoAltId=curso.id;
     const user=state.created.usuarios.find(u=>String(u.email).toLowerCase()===qa.apo1Email);
     const row=await insert('miembros_curso',{curso_id:curso.id,usuario_id:user?user.id:null,rol:'apoderado',nombre_apoderado:QA_PREFIX+' Apoderado 1 otro curso',nombre_alumno:'Alumno QA otro curso',email:qa.apo1Email,estado:'aprobado',activacion_pagada:true});
@@ -700,8 +700,8 @@
     ], 50);
     state.created.stress.colegios.push(...colegios);
     const cursos = await insertMany('cursos', [
-      {colegio_id:colegios[0].id,nombre:QA_PREFIX+' Stress Curso 44 alumnos',nivel:'4°',letra:'A',anio:2026,jornada:'Mañana',course_key:QA_PREFIX+'_STRESS_COURSE_44',invite_code:(qa.inviteCode+'S1').slice(0,8),estado:'activo'},
-      {colegio_id:colegios[1].id,nombre:QA_PREFIX+' Stress Curso 41 alumnos + hermanos',nivel:'5°',letra:'B',anio:2026,jornada:'Tarde',course_key:QA_PREFIX+'_STRESS_COURSE_41',invite_code:(qa.inviteCode+'S2').slice(0,8),estado:'activo'}
+      {colegio_id:colegios[0].id,nombre:QA_PREFIX+' Stress Curso 44 alumnos',nivel:'4°',letra:'A',anio:new Date().getFullYear(),jornada:'Mañana',course_key:QA_PREFIX+'_STRESS_COURSE_44',invite_code:(qa.inviteCode+'S1').slice(0,8),estado:'activo'},
+      {colegio_id:colegios[1].id,nombre:QA_PREFIX+' Stress Curso 41 alumnos + hermanos',nivel:'5°',letra:'B',anio:new Date().getFullYear(),jornada:'Tarde',course_key:QA_PREFIX+'_STRESS_COURSE_41',invite_code:(qa.inviteCode+'S2').slice(0,8),estado:'activo'}
     ], 50);
     state.created.stress.cursos.push(...cursos);
     const userRows=[];
@@ -1152,7 +1152,7 @@
 
   async function emptyCampanas(id,module){
     const row=await insert('colegios',{nombre:QA_PREFIX+' Empty Colegio',region:'QA',comuna:'QA',rbd:QA_PREFIX+'_EMPTY',es_catalogo_demo:true}); state.created.stress.colegios.push(row);
-    const curso=await insert('cursos',{colegio_id:row.id,nombre:QA_PREFIX+' Curso sin campañas',nivel:'1°',letra:'Z',anio:2026,jornada:'QA',course_key:QA_PREFIX+'_EMPTY_CAMPANAS',invite_code:(qa.inviteCode+'E').slice(0,8),estado:'activo'}); state.created.stress.cursos.push(curso);
+    const curso=await insert('cursos',{colegio_id:row.id,nombre:QA_PREFIX+' Curso sin campañas',nivel:'1°',letra:'Z',anio:new Date().getFullYear(),jornada:'QA',course_key:QA_PREFIX+'_EMPTY_CAMPANAS',invite_code:(qa.inviteCode+'E').slice(0,8),estado:'activo'}); state.created.stress.cursos.push(curso);
     const c=await sb(); const r=await c.from('campanas').select('*',{count:'exact',head:true}).eq('curso_id',curso.id); if(r.error) throw new Error(r.error.message);
     return (r.count||0)===0 ? pass(id,module,'Curso sin campañas responde vacío correctamente.') : fail(id,module,'Curso sin campañas tiene registros='+r.count);
   }
