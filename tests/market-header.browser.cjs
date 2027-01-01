@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const repo = path.resolve(__dirname,'..');
 const pagePath = '/mercado-escolar/mercado-escolar.html';
-const fixture = fs.readFileSync(path.join(repo,pagePath),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+const fixture = fs.readFileSync(path.join(repo,pagePath),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('<html lang="es">','<html lang="es" data-market-authorized>');
 const origin = 'https://market-header-fixture.invalid';
 const screenshots = '/tmp/market-header-preview';
 const mime = {'.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2','.woff':'font/woff'};

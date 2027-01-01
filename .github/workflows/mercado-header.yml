@@ -8,6 +8,10 @@ on:
       - 'assets/micursox-desktop-shell.css'
       - 'assets/cursapp-platform.css'
       - 'tests/market-header.browser.cjs'
+      - 'tests/market-auth.browser.cjs'
+      - 'assets/market-return.js'
+      - 'assets/login.js'
+      - 'assets/guardian-context.js'
       - '.github/workflows/mercado-header.yml'
   workflow_dispatch:
 permissions:
@@ -24,6 +28,8 @@ jobs:
         run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.51.1
       - name: Check responsive header and original controls
         run: node tests/market-header.browser.cjs
+      - name: Validate access, login return and sign-out
+        run: node tests/market-auth.browser.cjs
       - name: Upload preview screenshots
         if: always()
         uses: actions/upload-artifact@v4

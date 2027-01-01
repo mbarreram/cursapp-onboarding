@@ -9,7 +9,7 @@
   function getSession(){
     const s=readJson("cursapp_session_v1",{})||{};
     const p=readJson("cursapp_active_profile_v1",{})||{};
-    return {userId:s.userId||s.usuario_id||p.usuario_id||p.userId||null,email:String(s.email||p.email||"").toLowerCase(),name:s.nombre||s.name||p.nombre||"Apoderado MiCursoX",colegioId:s.colegio_id||s.colegioId||p.colegio_id||p.colegioId||null,phone:s.whatsapp||s.telefono||p.whatsapp||p.telefono||""};
+    return {userId:window.MX_MARKET_AUTH?.user()?.id||null,email:window.MX_MARKET_AUTH?.user()?.email||"",name:s.nombre||s.name||p.nombre||"Apoderado MiCursoX",colegioId:s.colegio_id||s.colegioId||p.colegio_id||p.colegioId||null,phone:s.whatsapp||s.telefono||p.whatsapp||p.telefono||""};
   }
   async function waitSupabase(){for(let i=0;i<50;i++){if(window.cursappSupabase)return window.cursappSupabase;if(window.initCursappSupabase){try{const x=window.initCursappSupabase();if(x)return x;}catch(e){}} await new Promise(r=>setTimeout(r,100));} return null;}
   function toast(t){const el=$("#toast"); if(!el){alert(t);return;} el.textContent=t; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),2200)}
@@ -22,7 +22,7 @@
   function isBoosted(p){const until=boostUntil(p); return !!(p?.destacado||p?.destacada) && (!until || Date.parse(until)>Date.now());}
   function daysLeft(v){const ms=Date.parse(v||'')-Date.now();return Math.max(0,Math.ceil(ms/86400000));}
   function boostLabel(rule){return {colegio:'Destacado colegio',comuna:'Destacado comuna',cursapp:'Destacado Todo MiCursoX'}[rule]||'Destacado';}
-  function isMine(){return String(post?.usuario_id||post?.vendedor_id||post?.email||'')===String(session.userId||session.email||'') || String(post?.vendedor_email||'').toLowerCase()===String(session.email||'').toLowerCase();}
+  function isMine(){return String(post?.usuario_id||post?.vendedor_id||post?.email||'')===String(session.userId||session.email||'') || String(post?.vendedor_email||'').toLowerCase()===String(session.email||'').toLowerCase() || String(post?.usuario_id||'').toLowerCase()===String(session.email||'').toLowerCase();}
   function categoryName(p){return p.categoria_nombre||p.categoria||"Otros";}
   function shareUrl(){return `${location.origin}/mercado-escolar/publicacion.html?id=${encodeURIComponent(post.id)}`;}
   function previewShareUrl(){
@@ -91,6 +91,7 @@
     $("#btnContact").addEventListener("click",contact); $("#btnShare").addEventListener("click",share); $("#btnShareTop").addEventListener("click",share);
   }
   async function init(){
+    if(!window.MX_MARKET_AUTH?.user()) return;
     session=getSession(); if(!session.email){locked();return;}
     sb=await waitSupabase(); if(!sb){$("#publicacionRoot").innerHTML="<p>No se pudo conectar.</p>";return;}
     const id=new URLSearchParams(location.search).get("id"); if(!id){$("#publicacionRoot").innerHTML="<p>Publicación no encontrada.</p>";return;}

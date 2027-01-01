@@ -65,6 +65,8 @@
     active = { ...student, user, roles, profile, canSwitchStudent: hasAlternativeStudent(students, student) };
     document.body.classList.add('guardian-context-dashboard');
     document.body.classList.toggle('guardian-linked-dashboard', !student.is_primary);
+    const marketTarget = window.MX_MARKET_RETURN?.consume();
+    if (marketTarget) location.replace(marketTarget);
     return active;
   }
 

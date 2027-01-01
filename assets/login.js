@@ -15,6 +15,7 @@ const esc = (s) =>
   );
 
 (function () {
+  window.MX_MARKET_RETURN?.remember();
 
   // --- mostrar errores runtime en UI (evita "no hace nada") ---
   window.addEventListener("error", (ev) => {
@@ -323,6 +324,8 @@ function loadJSON(k, def) {
       });
     }
 
+    const marketTarget = window.MX_MARKET_RETURN?.consume();
+    if(marketTarget && ["apoderado","presidente","tesorero"].includes(role)){ location.replace(marketTarget); return; }
     if(role === "admin") window.location.href = "/admin-console/admin.html";
     else if(role === "agente") window.location.href = "/agente/agente.html";
     else window.location.href = "/" + role + ".html";
