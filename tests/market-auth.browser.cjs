@@ -43,9 +43,10 @@ window.supabase={createClient:()=>({auth})};
      requested++;
      return route.fulfill({contentType:'application/javascript',body:'window.authCalls.modules++; if (!window.MX_MARKET_AUTH.user()) throw Error("module before auth"); document.addEventListener("DOMContentLoaded",()=>{window.authCalls.ready++});'});
     }
-    const file=path.resolve(repo,'.'+u.pathname);
+    const normalized = [market.replace('.html',''), '/mercado-escolar/publicacion'].includes(u.pathname) ? u.pathname+'.html' : u.pathname;
+    const file=path.resolve(repo,'.'+normalized);
     if(file.startsWith(repo+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile()){
-      const contentType=u.pathname.endsWith('.html')?'text/html':u.pathname.endsWith('.js')?'application/javascript':u.pathname.endsWith('.css')?'text/css':'application/octet-stream';
+      const contentType=normalized.endsWith('.html')?'text/html':u.pathname.endsWith('.js')?'application/javascript':u.pathname.endsWith('.css')?'text/css':'application/octet-stream';
       return route.fulfill({contentType,body:fs.readFileSync(file)});
     }
     return route.fulfill({status:404,body:''});
@@ -54,7 +55,7 @@ window.supabase={createClient:()=>({auth})};
    if(expected==='redirect'){
     await page.waitForURL('**/login.html?mercado=*');
     const dest=new URL(page.url()).searchParams.get('mercado');
-    assert.equal(dest,url.startsWith('/publicacion.html')?detail:url);
+    assert.equal(dest,url.startsWith('/publicacion.html')?detail:url.replace(/\/publicacion\?/, '/publicacion.html?').replace(/\/mercado-escolar$/, '/mercado-escolar.html'));
     assert.equal(requested,0,'no private scripts for unauthenticated visitor');
     await page.waitForFunction(()=>window.MX_MARKET_RETURN);
     assert.equal(await page.evaluate(()=>window.MX_MARKET_RETURN.consume()),dest);
@@ -80,6 +81,8 @@ window.supabase={createClient:()=>({auth})};
   await scenario('guest',market,false,'redirect');
   await scenario('guest',market,true,'redirect');
   await scenario('guest',detail,false,'redirect');
+  await scenario('guest',detail.replace('.html',''),false,'redirect');
+  await scenario('guest',market.replace('.html',''),false,'redirect');
   await scenario('guest','/publicacion.html?id='+id,false,'redirect');
   await scenario('invalid',market,true,'redirect');
   await scenario('anonymous',market,true,'redirect');
@@ -88,6 +91,6 @@ window.supabase={createClient:()=>({auth})};
   await scenario('valid',market,true,'allowed');
   await scenario('valid',detail,true,'allowed');
   await scenario('restored',market,true,'allowed');
-  console.log('11 market authentication scenarios passed');
+  console.log('13 market authentication scenarios passed');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

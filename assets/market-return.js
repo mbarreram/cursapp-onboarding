@@ -10,11 +10,11 @@
     try {
       const url = new URL(value, location.origin);
       if (url.origin !== location.origin) return null;
-      if (url.pathname === market) {
+      if (url.pathname === market || url.pathname === market.replace(/\.html$/, '')) {
         const boost = url.searchParams.get('boost');
         return market + (uuid.test(boost || '') ? '?boost=' + encodeURIComponent(boost) : '');
       }
-      if (url.pathname === detail) {
+      if (url.pathname === detail || url.pathname === detail.replace(/\.html$/, '')) {
         const id = url.searchParams.get('id');
         return uuid.test(id || '') ? detail + '?id=' + encodeURIComponent(id) : market;
       }
