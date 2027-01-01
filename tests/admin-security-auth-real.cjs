@@ -8,7 +8,7 @@ const email='owner@example.invalid', pwd='Synthetic!testPassword12';
 async function call(path,body,bearer=ANON_KEY,{status=200,method='POST'}={}){
  const r=await fetch(base+path,{method,headers:{apikey:bearer===SERVICE_ROLE_KEY?SERVICE_ROLE_KEY:ANON_KEY,Authorization:'Bearer '+bearer,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const t=await r.text();
- let errorCode='';try{errorCode=JSON.parse(t)?.code||'';}catch{}
+ let errorCode='';try{const err=JSON.parse(t);errorCode=err?.error_code||err?.code||'';}catch{}
  assert(Array.isArray(status)?status.includes(r.status):status===r.status,path+' status '+r.status+' '+errorCode);
  return t?JSON.parse(t):null;
 }

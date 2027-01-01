@@ -60,6 +60,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mx-auth-local"
           cd "$RUNNER_TEMP/mx-auth-local"
           supabase init
+          # CLI defaults disable TOTP in local Auth, unlike the hosted configuration.
+          supabase config convert --to toml
+          python3 - <<'PYCONFIG'
+          from pathlib import Path
+          import re
+          p = Path("supabase/config.toml")
+          s = p.read_text()
+          block = "[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n"
+          pattern = r"(?m)^\[auth\.mfa\.totp\][^\S\n]*\n(?:(?!^\[).*(?:\n|$))*"
+          s, count = re.subn(pattern, lambda _: block + "\n", s)
+          if not count:
+              s += "\n" + block
+          p.write_text(s)
+          PYCONFIG
+          supabase config validate
           trap 'supabase stop --no-backup >/dev/null 2>&1 || true' EXIT
           supabase start >/dev/null
           umask 077
