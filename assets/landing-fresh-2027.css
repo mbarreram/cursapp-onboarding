@@ -96,3 +96,176 @@
  .landing-shell .mx-hero .mx-actions { flex-direction:column!important; }
  .landing-shell .mx-hero .mx-actions a { width:100%!important; }
 }
+
+
+/* Adaptive layouts for tablet and desktop. Phone layout remains unchanged. */
+@media (min-width: 641px) {
+ .landing-shell > main {
+   width:min(1360px,calc(100% - 48px)); max-width:none!important; margin:0 auto;
+   padding:24px 0 40px; display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:24px;
+ }
+ .landing-shell > main > section {
+   grid-column:1/-1; width:100%!important; max-width:none!important; min-width:0;
+   margin:0!important; box-shadow:none;
+ }
+ .landing-shell .hero.mx-hero {
+   margin:0!important; width:100%!important; max-width:none!important;
+   min-height:0!important; padding:14px!important; gap:14px!important;
+   grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)!important;
+   align-items:stretch!important;
+ }
+ .landing-shell .mx-hero .mx-hero-copy {
+   min-width:0; padding:clamp(18px,3vw,44px)!important;
+ }
+ .landing-shell .mx-hero .mx-hero-media {
+   min-width:0; min-height:0!important; aspect-ratio:auto!important;
+   align-self:stretch!important; position:relative; margin:0!important;
+ }
+ .landing-shell .mx-hero .mx-family {
+   position:absolute; inset:0; width:100%; height:100%!important; max-height:none!important;
+   object-position:center;
+ }
+ .landing-shell .mx-trust { padding:18px 22px; }
+ .landing-shell .mx-trust article { min-width:0; padding:0 14px; gap:10px; grid-template-columns:40px minmax(0,1fr); }
+ .landing-shell .mx-trust-icon { width:38px; height:38px; font-size:18px; }
+ .landing-shell .access-section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr))!important; gap:16px; padding:0!important; }
+ .landing-shell .role-card { min-width:0; padding:20px 24px!important; grid-template-columns:56px minmax(0,1fr) 20px!important; gap:15px!important; }
+ .landing-shell .role-card .role-icon { width:56px!important; height:56px!important; }
+ .landing-shell .role-card strong { font-size:clamp(19px,2vw,26px)!important; }
+ .landing-shell .role-card small { font-size:15px!important; line-height:1.5!important; }
+ .landing-shell .mx-money-trust { padding:clamp(24px,3.4vw,44px); border-radius:28px; }
+ .landing-shell .mx-money-heading { margin-bottom:24px; }
+ .landing-shell .mx-money-stories { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .landing-shell .mx-money-story { padding:clamp(15px,1.8vw,24px); }
+ .landing-shell .mx-story-amount { font-size:clamp(24px,3vw,38px); }
+ .landing-shell .mx-start-section { padding:26px; }
+ .landing-shell .mx-2027-features { padding:16px 0!important; }
+ .landing-shell .mx-2027-features h2 { max-width:100%; margin:0 0 22px!important; }
+ .landing-shell .mx-2027-feature-grid { max-width:none; }
+ .landing-shell .mx-market-feature { gap:24px; padding:clamp(22px,3vw,38px); }
+ .landing-shell .mx-market-feature-media { min-width:0; justify-content:center; }
+ .landing-shell .mx-market-feature-copy { min-width:0; }
+ .landing-shell .mx-resource-section { padding:22px 0!important; }
+ .landing-shell .footer { width:100%; max-width:none; margin:0; }
+ .landing-shell .footer a { overflow-wrap:anywhere; }
+}
+@media (min-width: 981px) {
+ .landing-shell > main { width:min(1360px,calc(100% - 64px)); gap:28px; }
+ .landing-shell .hero.mx-hero { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important; }
+ .landing-shell .mx-hero h1 { font-size:clamp(38px,4vw,62px)!important; max-width:none!important; }
+ .landing-shell .mx-hero .mx-lead { max-width:560px; }
+ .landing-shell .mx-hero .mx-hero-copy { padding:clamp(26px,3.4vw,50px)!important; }
+ .landing-shell .mx-hero .mx-benefits { gap:9px!important; }
+ .landing-shell .mx-start-section { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr); gap:26px; align-items:center; }
+ .landing-shell .mx-start-steps { grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; }
+ .landing-shell .mx-2027-feature-grid { grid-template-columns:minmax(0,1.25fr) repeat(2,minmax(0,1fr)); grid-auto-rows:minmax(146px,auto); }
+ .landing-shell .mx-money-solution { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:18px 30px; }
+ .landing-shell .mx-market-feature { grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr); }
+ .landing-shell .payment-highlight,.landing-shell .whatsapp-highlight {
+   grid-column:span 6; display:grid; grid-template-columns:minmax(0,1fr)!important;
+   align-content:start; gap:0; padding:0!important; border-radius:24px;
+ }
+ .landing-shell .payment-highlight > img,.landing-shell .whatsapp-highlight > img {
+   grid-column:1; grid-row:1; width:100%; height:clamp(170px,16vw,235px)!important;
+   object-fit:cover; object-position:center 45%; margin:0!important;
+ }
+ .landing-shell .payment-highlight > .payment-copy,.landing-shell .whatsapp-highlight > div:not(.whatsapp-icon) {
+   min-width:0; padding:24px 26px!important; grid-column:1; grid-row:2;
+ }
+ .landing-shell .whatsapp-highlight .whatsapp-icon { display:none; }
+ .landing-shell .highlight-card h2 { font-size:clamp(24px,2.1vw,32px)!important; font-weight:650; }
+ .landing-shell .highlight-card p { font-size:16px!important; font-weight:500; line-height:1.5!important; }
+ .landing-shell .payment-highlight .partner-row { margin-top:16px; gap:10px 16px; }
+ .landing-shell .payment-highlight .secure-pill { margin:0; font-size:14px; }
+ .landing-shell .payment-highlight .secure-pill:before { width:24px; height:24px; margin-right:6px; }
+ .landing-shell .payment-highlight .payment-benefits { margin-top:12px; }
+ .landing-shell .mx-resource-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+ .landing-shell .footer { grid-template-columns:1.2fr repeat(3,minmax(0,1fr))!important; padding-inline:max(32px,calc((100% - 1360px)/2))!important; gap:32px!important; }
+}
+@media (min-width:641px) and (max-width:980px) {
+ .landing-shell > main { width:calc(100% - 32px); gap:18px; padding-top:18px; }
+ .landing-shell .mx-hero .mx-hero-copy { padding:18px 12px!important; }
+ .landing-shell .mx-hero h1 { font-size:clamp(30px,4.3vw,44px)!important; margin-bottom:14px!important; }
+ .landing-shell .mx-hero .mx-eyebrow { font-size:11px; gap:6px; padding:5px 8px!important; margin-bottom:14px!important; }
+ .landing-shell .mx-hero .mx-lead { font-size:15px!important; line-height:1.5!important; margin-bottom:14px!important; }
+ .landing-shell .mx-hero .mx-benefits { gap:5px!important; margin-bottom:14px!important; }
+ .landing-shell .mx-hero .mx-benefit { padding:4px 7px 4px 4px; }
+ .landing-shell .mx-hero .mx-benefit strong { font-size:11px; }
+ .landing-shell .mx-hero .mx-benefit-icon { width:22px; height:22px; }
+ .landing-shell .mx-hero .mx-actions a { min-height:44px!important; padding-inline:10px!important; font-size:12px!important; }
+ .landing-shell .mx-hero .mx-secondary span { width:21px; height:21px; }
+ .landing-shell .mx-hero-trust-link { font-size:12px; margin-top:14px; }
+ .landing-shell .mx-trust { padding:13px 8px; }
+ .landing-shell .mx-trust article { padding:0 8px; gap:8px; grid-template-columns:32px minmax(0,1fr); }
+ .landing-shell .mx-trust-icon { width:32px; height:32px; }
+ .landing-shell .mx-trust strong { font-size:13px; }
+ .landing-shell .mx-trust small { font-size:12px; }
+ .landing-shell .role-card { padding:16px 12px!important; grid-template-columns:40px minmax(0,1fr) 14px!important; gap:10px!important; }
+ .landing-shell .role-card .role-icon { width:40px!important; height:40px!important; }
+ .landing-shell .role-card strong { font-size:18px!important; }
+ .landing-shell .role-card small { font-size:13px!important; margin-top:6px; }
+ .landing-shell .mx-money-trust { padding:22px; }
+ .landing-shell .mx-money-stories { gap:10px; }
+ .landing-shell .mx-money-story { padding:13px; }
+ .landing-shell .mx-money-story h3 { font-size:15px; }
+ .landing-shell .mx-money-story p { font-size:13px; }
+ .landing-shell .mx-story-meta { font-size:11px; }
+ .landing-shell .mx-money-solution { padding:20px; gap:16px; }
+ .landing-shell .mx-2027-feature-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .landing-shell .mx-market-feature { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:center; gap:16px; }
+ .landing-shell .mx-market-points { gap:8px; }
+ .landing-shell .mx-market-points article { padding:10px; }
+ .landing-shell .mx-market-lead { font-size:15px; }
+ .landing-shell .mx-market-primary { padding:0 13px; font-size:14px; }
+ .landing-shell .mx-market-product-card { padding:12px; }
+ .landing-shell .payment-highlight { grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)!important; }
+ .landing-shell .payment-highlight > img { height:100%!important; min-height:230px; }
+ .landing-shell .payment-highlight > .payment-copy { min-width:0; padding:20px!important; }
+ .landing-shell .highlight-card h2 { font-size:25px!important; font-weight:650; }
+ .landing-shell .highlight-card p { font-size:15px!important; font-weight:500; line-height:1.5!important; }
+ .landing-shell .payment-highlight .partner-row { gap:8px 10px; margin-top:14px; }
+ .landing-shell .payment-highlight .secure-pill { font-size:13px; margin:0; }
+ .landing-shell .payment-highlight .secure-pill:before { width:22px; height:22px; margin-right:5px; }
+ .landing-shell .whatsapp-highlight { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)!important; padding:0!important; gap:0; }
+ .landing-shell .whatsapp-highlight .whatsapp-icon { display:none; }
+ .landing-shell .whatsapp-highlight > div:not(.whatsapp-icon) { padding:22px; min-width:0; }
+ .landing-shell .whatsapp-highlight > img { grid-column:2; height:100%!important; min-height:180px; margin:0!important; object-position:center top; }
+ .landing-shell .mx-resource-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .landing-shell .footer { grid-template-columns:repeat(3,minmax(0,1fr))!important; gap:24px!important; padding:30px 26px!important; }
+}
+
+
+/* Mobile opening: show the family and the main promise before the supporting details. */
+@media (max-width: 640px) {
+  .landing-shell .hero.mx-hero {
+    display:flex!important; flex-direction:column!important; gap:0!important;
+  }
+  .landing-shell .mx-hero .mx-hero-media {
+    order:0!important; margin:10px 10px 0!important; aspect-ratio:16/10;
+    height:auto!important; min-height:0!important; max-height:260px;
+    flex:0 0 auto;
+  }
+  .landing-shell .mx-hero .mx-family {
+    display:block; width:100%; height:100%!important; min-height:0!important;
+    object-fit:cover!important; object-position:center 47%!important;
+  }
+  .landing-shell .mx-hero .mx-hero-copy {
+    order:1!important; position:relative!important; padding:18px 18px 22px!important;
+  }
+  .landing-shell .mx-hero .mx-eyebrow { display:none!important; }
+  .landing-shell .mx-hero h1 {
+    margin:0 0 12px!important; font-size:clamp(29px,8.5vw,43px)!important;
+    line-height:1.06!important;
+  }
+  .landing-shell .mx-hero .mx-lead {
+    font-size:15px!important; line-height:1.48!important; margin:0 0 16px!important;
+  }
+  .landing-shell .mx-hero .mx-actions { order:3; gap:10px!important; }
+  .landing-shell .mx-hero .mx-actions a { min-height:48px!important; }
+  .landing-shell .mx-hero .mx-benefits { order:4; margin:18px 0 0!important; gap:6px!important; }
+  .landing-shell .mx-hero .mx-hero-trust-link { order:5; margin-top:16px; font-size:13px; }
+}
+@media (max-width: 360px) {
+  .landing-shell .mx-hero .mx-hero-copy { padding-inline:15px!important; }
+  .landing-shell .mx-hero .mx-actions { flex-direction:column!important; }
+}
