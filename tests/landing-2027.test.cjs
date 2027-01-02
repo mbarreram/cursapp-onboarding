@@ -21,3 +21,5 @@ test('historical receipt watermark uses recorded date, not hard-coded 2026 or cu
  assert.doesNotMatch(guardian,/receiptV51StampYear">2026/);assert.doesNotMatch(manual,/getFullYear\(\)\|\|2026/);
  assert.match(read('legal/index.html'),/julio de 2026/);
 });
+
+test('trust section has attributed 2026 cases and no custody guarantee on both routes',()=>{for(const p of ['index.html','landing.html']) {const html=read(p);assert.match(html,/id="confianza"/);assert.match(html,/Cuidemos el dinero/);assert.match(html,/no custodia los fondos del curso ni garantiza/);for(const [amount,source] of [['3.900.000','www.cooperativa.cl'],['8.040.069','www.24horas.cl'],['3.456.000','sabes.cl']]){assert.ok(html.includes(amount));assert.ok(html.includes('https://'+source+'/'));}assert.equal((html.match(/class="mx-money-story"/g)||[]).length,3);assert.equal((html.match(/class="mx-money-story"/g)||[]).length,(html.match(/target="_blank" rel="noopener noreferrer"/g)||[]).length);}});
